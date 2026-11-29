@@ -30,6 +30,10 @@
 		hint: string;
 	} = $props();
 
+	// Layout: lingkaran untuk sedikit scene, jalur ular (serpentine) untuk banyak
+	// scene agar terbaca sebagai alur kunjungan, bukan lingkaran yang bertumpuk.
+	const compact = $derived(scenes.length > 12);
+
 	const nodes = $derived.by<Node[]>(() => {
 		const count = scenes.length;
 
@@ -39,27 +43,55 @@
 			return scenes.map((scene, index) => ({
 				scene,
 				index,
-				x: index === 0 ? 30 : 70,
+				x: index === 0 ? 20 : 80,
 				y: 50
 			}));
 		}
 
-		const radiusX = 33;
-		const radiusY = 31;
+		if (count <= 8) {
+			const radiusX = 33;
+			const radiusY = 31;
+
+			return scenes.map((scene, index) => {
+				const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count;
+
+				return {
+					scene,
+					index,
+					x: 50 + radiusX * Math.cos(angle),
+					y: 50 + radiusY * Math.sin(angle)
+				};
+			});
+		}
+
+		const perRow = Math.min(10, Math.max(4, Math.ceil(Math.sqrt(count * 1.6))));
+		const rows = Math.ceil(count / perRow);
 
 		return scenes.map((scene, index) => {
-			const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count;
+			const row = Math.floor(index / perRow);
+			const col = index % perRow;
+			const dir = row % 2 === 0 ? col : perRow - 1 - col;
 
 			return {
 				scene,
 				index,
-				x: 50 + radiusX * Math.cos(angle),
-				y: 50 + radiusY * Math.sin(angle)
+				x: ((dir + 0.5) / perRow) * 100,
+				y: ((row + 0.5) / rows) * 100
 			};
 		});
 	});
 
+	const boxHeight = $derived(
+		scenes.length <= 8 ? 160 : Math.ceil(scenes.length / nodesPerRow(scenes.length)) * 56
+	);
+
+	function nodesPerRow(count: number): number {
+		return Math.min(10, Math.max(4, Math.ceil(Math.sqrt(count * 1.6))));
+	}
+
 	const positions = $derived(new Map(nodes.map((node) => [node.scene.id, node])));
+
+	const routePoints = $derived(nodes.map((node) => `${node.x},${node.y}`).join(' '));
 
 	const edges = $derived.by<Edge[]>(() => {
 		// Local deduplication only; this Set is not reactive state.
@@ -102,7 +134,8 @@
 </script>
 
 <div
-	class="relative mt-3 aspect-[16/9] min-h-40 overflow-hidden border border-ivory/10 bg-ivory/[0.025]"
+	class="relative mt-3 w-full overflow-hidden border border-ivory/10 bg-ivory/[0.025]"
+	style={`height:${boxHeight}px`}
 >
 	<svg
 		viewBox="0 0 100 100"
@@ -110,6 +143,18 @@
 		class="absolute inset-0 h-full w-full"
 		aria-hidden="true"
 	>
+		{#if scenes.length > 1}
+			<polyline
+				points={routePoints}
+				fill="none"
+				stroke="rgba(244, 238, 220, 0.3)"
+				stroke-width="0.7"
+				stroke-linejoin="round"
+				stroke-linecap="round"
+				stroke-dasharray="1.5 1.5"
+			/>
+		{/if}
+
 		{#each edges as edge (edge.key)}
 			<line
 				x1={edge.from.x}
@@ -131,7 +176,9 @@
 			aria-pressed={isActive}
 			aria-label={title(node.scene)}
 			title={title(node.scene)}
-			class="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border font-display text-[0.65rem] transition-colors {isActive
+			class="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border font-display transition-colors {compact
+				? 'h-7 w-7 text-[0.55rem]'
+				: 'h-11 w-11 text-[0.65rem]'} {isActive
 				? 'border-gold bg-gold text-ink'
 				: 'border-ivory/40 bg-navy-deep text-ivory/65 hover:border-gold-light/60 hover:text-ivory'}"
 			style={`left:${node.x}%;top:${node.y}%`}
