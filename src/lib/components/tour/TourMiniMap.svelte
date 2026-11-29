@@ -259,8 +259,9 @@
 				y1={edge.y1}
 				x2={edge.x2}
 				y2={edge.y2}
+				vector-effect="non-scaling-stroke"
 				stroke={edge.active ? 'var(--color-gold)' : 'rgba(244, 238, 220, 0.32)'}
-				stroke-width={edge.active ? 0.7 : 0.45}
+				stroke-width={edge.active ? 2 : 1.5}
 				marker-end={edge.active ? 'url(#mm-arrow-active)' : 'url(#mm-arrow)'}
 			/>
 		{/each}
