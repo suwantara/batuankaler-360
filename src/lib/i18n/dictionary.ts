@@ -218,7 +218,7 @@ const id = {
 				activeScene: 'Scene aktif',
 				sceneMap: 'Peta alur',
 				sceneMapHint:
-					'Titik menunjukkan scene. Garis menunjukkan hubungan hotspot navigasi. Pilih titik untuk berpindah.',
+					'Titik menunjukkan scene. Panah menunjukkan hubungan hotspot navigasi. Pilih titik untuk berpindah.',
 				sceneMapLabel: 'Peta alur scene',
 				info: 'Informasi hotspot',
 				infoEmpty: 'Pilih hotspot informasi pada panorama untuk menampilkan keterangan area.',
@@ -546,7 +546,7 @@ const en: SiteDictionary = {
 				activeScene: 'Active scene',
 				sceneMap: 'Scene map',
 				sceneMapHint:
-					'Dots represent scenes. Lines represent navigation hotspots. Choose a dot to move between scenes.',
+					'Dots represent scenes. Arrows represent navigation hotspots. Choose a dot to move between scenes.',
 				sceneMapLabel: 'Scene map',
 				info: 'Hotspot information',
 				infoEmpty: 'Choose an information hotspot on the panorama to display area details.',

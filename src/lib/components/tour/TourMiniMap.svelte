@@ -11,9 +11,18 @@
 
 	interface Edge {
 		key: string;
-		from: Node;
-		to: Node;
+		fromIndex: number;
+		toIndex: number;
 		active: boolean;
+	}
+
+	interface EdgeGeometry {
+		key: string;
+		active: boolean;
+		x1: number;
+		y1: number;
+		x2: number;
+		y2: number;
 	}
 
 	let {
@@ -30,95 +39,155 @@
 		hint: string;
 	} = $props();
 
-	// Layout: lingkaran untuk sedikit scene, jalur ular (serpentine) untuk banyak
-	// scene agar terbaca sebagai alur kunjungan, bukan lingkaran yang bertumpuk.
-	const compact = $derived(scenes.length > 12);
+	// Hubungan hotspot navigasi antar scene (graf berarah).
+	const edges = $derived.by<Edge[]>(() => {
+		const indexByScene = new Map(scenes.map((scene, index) => [scene.id, index]));
+		const result: Edge[] = [];
+		// Local deduplication only; this Set is not reactive state.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const seen = new Set<string>();
 
-	const nodes = $derived.by<Node[]>(() => {
+		scenes.forEach((scene, fromIndex) => {
+			for (const hotspot of scene.hotspots) {
+				if (hotspot.type !== 'navigation' || !hotspot.targetSceneId) continue;
+
+				const toIndex = indexByScene.get(hotspot.targetSceneId);
+				if (toIndex === undefined || toIndex === fromIndex) continue;
+
+				const key = [fromIndex, toIndex].sort().join(':');
+				if (seen.has(key)) continue;
+				seen.add(key);
+
+				result.push({
+					key: `${fromIndex}:${toIndex}`,
+					fromIndex,
+					toIndex,
+					active: activeSceneId === scene.id || activeSceneId === hotspot.targetSceneId
+				});
+			}
+		});
+
+		return result;
+	});
+
+	// Layout dinamis: force-directed mengikuti graf hotspot; tanpa hotspot,
+	// scene disusun menyusuri jalur ular agar tetap terbaca sebagai alur.
+	const { nodes, boxHeight, mode } = $derived.by(() => {
 		const count = scenes.length;
 
-		if (count === 0) return [];
-		if (count === 1) return [{ scene: scenes[0], index: 0, x: 50, y: 50 }];
-		if (count === 2) {
-			return scenes.map((scene, index) => ({
-				scene,
-				index,
-				x: index === 0 ? 20 : 80,
-				y: 50
-			}));
+		if (count === 0) {
+			return { nodes: [] as Node[], boxHeight: 160, mode: 'serpentine' as const };
 		}
 
-		if (count <= 8) {
-			const radiusX = 33;
-			const radiusY = 31;
+		const serpentine = (): Node[] => {
+			const perRow = Math.min(10, Math.max(4, Math.ceil(Math.sqrt(count * 1.6))));
+			const rows = Math.ceil(count / perRow);
 
 			return scenes.map((scene, index) => {
-				const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count;
+				const row = Math.floor(index / perRow);
+				const col = index % perRow;
+				const dir = row % 2 === 0 ? col : perRow - 1 - col;
 
 				return {
 					scene,
 					index,
-					x: 50 + radiusX * Math.cos(angle),
-					y: 50 + radiusY * Math.sin(angle)
+					x: ((dir + 0.5) / perRow) * 100,
+					y: ((row + 0.5) / rows) * 100
 				};
+			});
+		};
+
+		const mode = edges.length > 0 && count > 2 ? 'force' : 'serpentine';
+
+		if (mode === 'serpentine') {
+			return {
+				nodes: serpentine(),
+				boxHeight: count <= 8 ? 160 : Math.ceil(count / nodesPerRow(count)) * 56,
+				mode
+			};
+		}
+
+		// Force-directed (Fruchterman-Reingold sederhana, deterministik):
+		// node terhubung hotspot saling tarik, sisanya saling dorong.
+		const positions = serpentine().map((node) => ({ x: node.x, y: node.y }));
+		const edgePairs = edges.map((edge) => [edge.fromIndex, edge.toIndex] as const);
+		const k = Math.sqrt(9000 / count);
+		const iterations = 260;
+
+		for (let iter = 0; iter < iterations; iter++) {
+			const temp = Math.max(0.3, 8 * (1 - iter / iterations));
+			const disp = positions.map(() => ({ x: 0, y: 0 }));
+
+			for (let i = 0; i < count; i++) {
+				for (let j = i + 1; j < count; j++) {
+					const dx = positions[i].x - positions[j].x;
+					const dy = positions[i].y - positions[j].y;
+					const dist = Math.max(Math.hypot(dx, dy), 0.4);
+					const force = (k * k) / dist;
+
+					disp[i].x += (dx / dist) * force;
+					disp[i].y += (dy / dist) * force;
+					disp[j].x -= (dx / dist) * force;
+					disp[j].y -= (dy / dist) * force;
+				}
+			}
+
+			for (const [a, b] of edgePairs) {
+				const dx = positions[a].x - positions[b].x;
+				const dy = positions[a].y - positions[b].y;
+				const dist = Math.max(Math.hypot(dx, dy), 0.4);
+				const force = (dist * dist) / k;
+
+				disp[a].x -= (dx / dist) * force;
+				disp[a].y -= (dy / dist) * force;
+				disp[b].x += (dx / dist) * force;
+				disp[b].y += (dy / dist) * force;
+			}
+
+			positions.forEach((position, index) => {
+				position.x += Math.max(-temp, Math.min(temp, disp[index].x));
+				position.y += Math.max(-temp, Math.min(temp, disp[index].y));
+				position.x = Math.max(3, Math.min(97, position.x));
+				position.y = Math.max(4, Math.min(96, position.y));
 			});
 		}
 
-		const perRow = Math.min(10, Math.max(4, Math.ceil(Math.sqrt(count * 1.6))));
-		const rows = Math.ceil(count / perRow);
+		const nodes = scenes.map((scene, index) => ({
+			scene,
+			index,
+			x: positions[index].x,
+			y: positions[index].y
+		}));
 
-		return scenes.map((scene, index) => {
-			const row = Math.floor(index / perRow);
-			const col = index % perRow;
-			const dir = row % 2 === 0 ? col : perRow - 1 - col;
-
-			return {
-				scene,
-				index,
-				x: ((dir + 0.5) / perRow) * 100,
-				y: ((row + 0.5) / rows) * 100
-			};
-		});
+		return { nodes, boxHeight: 440, mode };
 	});
 
-	const boxHeight = $derived(
-		scenes.length <= 8 ? 160 : Math.ceil(scenes.length / nodesPerRow(scenes.length)) * 56
-	);
-
-	function nodesPerRow(count: number): number {
-		return Math.min(10, Math.max(4, Math.ceil(Math.sqrt(count * 1.6))));
-	}
-
-	const positions = $derived(new Map(nodes.map((node) => [node.scene.id, node])));
-
+	const nodesByScene = $derived(new Map(nodes.map((node) => [node.scene.id, node])));
+	const compact = $derived(scenes.length > 12);
 	const routePoints = $derived(nodes.map((node) => `${node.x},${node.y}`).join(' '));
 
-	const edges = $derived.by<Edge[]>(() => {
-		// Local deduplication only; this Set is not reactive state.
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const seen = new Set<string>();
-		const result: Edge[] = [];
+	const edgesWithGeometry = $derived.by<EdgeGeometry[]>(() => {
+		const result: EdgeGeometry[] = [];
 
-		for (const node of nodes) {
-			for (const hotspot of node.scene.hotspots) {
-				if (hotspot.type !== 'navigation') continue;
+		for (const edge of edges) {
+			const from = nodesByScene.get(scenes[edge.fromIndex].id);
+			const to = nodesByScene.get(scenes[edge.toIndex].id);
 
-				const target = positions.get(hotspot.targetSceneId);
+			if (!from || !to) continue;
 
-				if (!target || target.scene.id === node.scene.id) continue;
+			const dx = to.x - from.x;
+			const dy = to.y - from.y;
+			const len = Math.max(Math.hypot(dx, dy), 0.4);
+			const pad = 6;
 
-				const key = [node.scene.id, target.scene.id].sort().join(':');
-
-				if (seen.has(key)) continue;
-
-				seen.add(key);
-				result.push({
-					key,
-					from: node,
-					to: target,
-					active: node.scene.id === activeSceneId || target.scene.id === activeSceneId
-				});
-			}
+			result.push({
+				key: edge.key,
+				active: edge.active,
+				x1: from.x + (dx / len) * pad,
+				y1: from.y + (dy / len) * pad,
+				x2: to.x - (dx / len) * pad,
+				y2: to.y - (dy / len) * pad
+			});
 		}
 
 		return result;
@@ -130,6 +199,10 @@
 
 	function number(index: number): string {
 		return String(index + 1).padStart(2, '0');
+	}
+
+	function nodesPerRow(count: number): number {
+		return Math.min(10, Math.max(4, Math.ceil(Math.sqrt(count * 1.6))));
 	}
 </script>
 
@@ -143,7 +216,32 @@
 		class="absolute inset-0 h-full w-full"
 		aria-hidden="true"
 	>
-		{#if scenes.length > 1}
+		<defs>
+			<marker
+				id="mm-arrow"
+				viewBox="0 0 10 10"
+				refX="8"
+				refY="5"
+				markerWidth="4.5"
+				markerHeight="4.5"
+				orient="auto-start-reverse"
+			>
+				<path d="M0,0 L10,5 L0,10 Z" fill="rgba(244, 238, 220, 0.5)" />
+			</marker>
+			<marker
+				id="mm-arrow-active"
+				viewBox="0 0 10 10"
+				refX="8"
+				refY="5"
+				markerWidth="4.5"
+				markerHeight="4.5"
+				orient="auto-start-reverse"
+			>
+				<path d="M0,0 L10,5 L0,10 Z" fill="var(--color-gold)" />
+			</marker>
+		</defs>
+
+		{#if mode === 'serpentine' && scenes.length > 1}
 			<polyline
 				points={routePoints}
 				fill="none"
@@ -155,15 +253,15 @@
 			/>
 		{/if}
 
-		{#each edges as edge (edge.key)}
+		{#each edgesWithGeometry as edge (edge.key)}
 			<line
-				x1={edge.from.x}
-				y1={edge.from.y}
-				x2={edge.to.x}
-				y2={edge.to.y}
-				stroke={edge.active ? 'var(--color-gold)' : 'rgba(244, 238, 220, 0.2)'}
-				stroke-width={edge.active ? 0.8 : 0.5}
-				stroke-dasharray={edge.active ? undefined : '1.5 1.5'}
+				x1={edge.x1}
+				y1={edge.y1}
+				x2={edge.x2}
+				y2={edge.y2}
+				stroke={edge.active ? 'var(--color-gold)' : 'rgba(244, 238, 220, 0.32)'}
+				stroke-width={edge.active ? 0.7 : 0.45}
+				marker-end={edge.active ? 'url(#mm-arrow-active)' : 'url(#mm-arrow)'}
 			/>
 		{/each}
 	</svg>
