@@ -27,6 +27,7 @@ export type IconName =
 	| 'play'
 	| 'plus'
 	| 'reset'
+	| 'search'
 	| 'settings'
 	| 'shrink'
 	| 'sun'

@@ -8,8 +8,24 @@
 	let selectedIds = $state<string[]>([]);
 	let confirmDialog: HTMLDialogElement | undefined = $state();
 	let formElement: HTMLFormElement | undefined = $state();
+	let search = $state('');
 
-	const draftScenes = $derived(data.scenes.filter((scene) => scene.status === 'draft'));
+	const searchTerm = $derived(search.trim().toLowerCase());
+	const visibleScenes = $derived(
+		searchTerm === ''
+			? data.scenes
+			: data.scenes.filter((scene) => {
+					const idTitle = scene.translations.find((item) => item.locale === 'id')?.title ?? '';
+					const enTitle = scene.translations.find((item) => item.locale === 'en')?.title ?? '';
+
+					return (
+						scene.slug.includes(searchTerm) ||
+						idTitle.toLowerCase().includes(searchTerm) ||
+						enTitle.toLowerCase().includes(searchTerm)
+					);
+				})
+	);
+	const draftScenes = $derived(visibleScenes.filter((scene) => scene.status === 'draft'));
 	const selectedDraftIds = $derived(
 		selectedIds.filter((id) => draftScenes.some((scene) => scene.id === id))
 	);
@@ -128,6 +144,16 @@
 				<div
 					class="flex flex-col gap-3 border-b border-charcoal/10 bg-sand/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5"
 				>
+					<label class="relative flex items-center gap-2 sm:w-64">
+						<Icon name="search" class="pointer-events-none absolute left-3 h-4 w-4 text-muted" />
+						<input
+							type="search"
+							bind:value={search}
+							placeholder="Cari judul atau slug…"
+							aria-label="Cari scene"
+							class="field-input min-h-11 w-full pl-9"
+						/>
+					</label>
 					{#if draftScenes.length > 0}
 						<label class="flex items-center gap-2 text-xs font-medium text-heading">
 							<input
@@ -158,7 +184,12 @@
 				</div>
 
 				<div class="divide-y divide-charcoal/10">
-					{#each data.scenes as scene (scene.id)}
+					{#if visibleScenes.length === 0}
+						<p class="px-5 py-12 text-center text-sm text-muted">
+							Tidak ada scene yang cocok dengan pencarian “{search}”.
+						</p>
+					{/if}
+					{#each visibleScenes as scene (scene.id)}
 						<div
 							class="flex flex-col gap-4 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between"
 						>
