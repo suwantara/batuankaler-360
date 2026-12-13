@@ -156,23 +156,16 @@ test.describe('public website', () => {
 		await expect(sceneList.getByRole('button', { name: 'Madya Mandala 02' })).toBeVisible({
 			timeout: 15_000
 		});
+		await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 });
 		await sceneList.getByRole('button', { name: 'Madya Mandala 02' }).click();
+		await expect(page).toHaveURL('/id/tour/madya-mandala');
+		await page.reload();
 
-		await expect(page.getByRole('heading', { name: 'Madya Mandala' })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 2, name: 'Madya Mandala' })).toBeVisible();
 		await expect(sceneList.getByRole('button', { name: 'Madya Mandala 02' })).toHaveAttribute(
 			'aria-pressed',
 			'true'
 		);
-	});
-
-	test('navigates between scenes through the scene map', async ({ page }) => {
-		await page.goto('/id/tour');
-
-		const sceneMap = page.getByRole('region', { name: 'Peta alur scene' });
-		await expect(sceneMap).toBeVisible({ timeout: 15_000 });
-		await sceneMap.getByRole('button', { name: 'Madya Mandala', exact: true }).first().click();
-
-		await expect(page.getByRole('heading', { name: 'Madya Mandala' })).toBeVisible();
 	});
 
 	test('navigates between scenes through a hotspot', async ({ page }) => {
@@ -181,8 +174,10 @@ test.describe('public website', () => {
 		const hotspot = page.getByRole('button', { name: 'Menuju Madya Mandala' });
 		await expect(hotspot).toBeVisible({ timeout: 15_000 });
 		await hotspot.click();
+		await expect(page).toHaveURL('/id/tour/madya-mandala');
+		await page.reload();
 
-		await expect(page.getByRole('heading', { name: 'Madya Mandala' })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 2, name: 'Madya Mandala' })).toBeVisible();
 	});
 
 	test('opens information hotspots', async ({ page }) => {

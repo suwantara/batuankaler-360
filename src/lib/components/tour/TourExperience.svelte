@@ -2,6 +2,8 @@
 	import PanoramaViewer from './PanoramaViewer.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { dictionary } from '#lib/i18n/dictionary.ts';
+	import { localeHref } from '#lib/i18n/index.ts';
+	import { replaceState } from '$app/navigation';
 	import type { Locale } from '#lib/i18n/locales.ts';
 	import type { InformationHotspot, TourScene } from '#lib/tour/scenes.ts';
 
@@ -26,10 +28,12 @@
 	const activeTranslation = $derived(activeScene?.translations[lang]);
 
 	function navigateTo(sceneId: string): void {
-		if (!scenes.some((scene) => scene.id === sceneId)) return;
+		const scene = scenes.find((item) => item.id === sceneId);
+		if (!scene) return;
 
-		activeSceneId = sceneId;
+		activeSceneId = scene.id;
 		infoHotspot = null;
+		replaceState(localeHref(lang, `/tour/${scene.slug}`), {});
 	}
 
 	function showInfo(hotspot: InformationHotspot): void {
