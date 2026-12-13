@@ -175,8 +175,22 @@ test.describe('public website', () => {
 
 		const hotspot = page.getByRole('button', { name: 'Menuju Madya Mandala' });
 		await expect(hotspot).toBeVisible({ timeout: 15_000 });
+		// Batasi tinggi daftar agar scene tujuan di luar area terlihat pada data seed.
+		const list = page.getByRole('region', { name: 'Daftar scene' });
+		const target = list.getByRole('button', { name: 'Madya Mandala 02' });
+		await target.evaluate((button) => {
+			if (button.parentElement) button.parentElement.style.maxHeight = '90px';
+		});
+		const visibleInList = () =>
+			target.evaluate((button) => {
+				const bounds = button.parentElement?.getBoundingClientRect();
+				const item = button.getBoundingClientRect();
+				return !!bounds && item.top >= bounds.top && item.bottom <= bounds.bottom;
+			});
+		expect(await visibleInList()).toBe(false);
 		await hotspot.click();
 		await expect(page).toHaveURL('/id/tour/madya-mandala');
+		await expect.poll(visibleInList).toBe(true);
 		await page.reload();
 
 		await expect(page.getByRole('heading', { level: 2, name: 'Madya Mandala' })).toBeVisible();

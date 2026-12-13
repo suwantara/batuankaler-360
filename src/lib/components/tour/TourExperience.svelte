@@ -27,6 +27,17 @@
 	const activeScene = $derived(scenes.find((scene) => scene.id === activeSceneId) ?? scenes[0]);
 	const activeTranslation = $derived(activeScene?.translations[lang]);
 
+	function followActiveScene(list: HTMLDivElement): void {
+		$effect(() => {
+			const index = scenes.findIndex((scene) => scene.id === activeSceneId);
+			const button = list.children[index];
+			if (!(button instanceof HTMLButtonElement)) return;
+
+			// Gulir hanya daftar agar posisi viewer di halaman tidak berubah.
+			list.scrollTo({ top: button.offsetTop - (list.clientHeight - button.offsetHeight) / 2 });
+		});
+	}
+
 	function navigateTo(sceneId: string): void {
 		const scene = scenes.find((item) => item.id === sceneId);
 		if (!scene) return;
@@ -135,7 +146,10 @@
 						{panelLabels.sceneListHint}
 					</p>
 				</div>
-				<div class="scroll-slim flex max-h-80 flex-col overflow-y-auto overscroll-contain">
+				<div
+					use:followActiveScene
+					class="scroll-slim relative flex max-h-80 flex-col overflow-y-auto overscroll-contain motion-safe:scroll-smooth"
+				>
 					{#each scenes as scene, index (scene.id)}
 						<button
 							type="button"
