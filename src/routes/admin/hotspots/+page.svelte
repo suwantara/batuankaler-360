@@ -58,7 +58,7 @@
 		);
 	}
 
-	const visibleHotspots = $derived(
+	const matchingHotspots = $derived(
 		searchTerm === ''
 			? data.hotspots
 			: data.hotspots.filter(
@@ -70,6 +70,25 @@
 								label.toLowerCase().includes(searchTerm) || title.toLowerCase().includes(searchTerm)
 						)
 				)
+	);
+
+	type Category = 'all' | HotspotRow['type'];
+	const categories: Category[] = ['all', 'navigation', 'information', 'external'];
+	let category = $state<Category>('all');
+	const counts = $derived.by(() => {
+		const totals: Record<Category, number> = {
+			all: matchingHotspots.length,
+			navigation: 0,
+			information: 0,
+			external: 0
+		};
+		for (const hotspot of matchingHotspots) totals[hotspot.type]++;
+		return totals;
+	});
+	const visibleHotspots = $derived(
+		category === 'all'
+			? matchingHotspots
+			: matchingHotspots.filter((hotspot) => hotspot.type === category)
 	);
 
 	const groups = $derived.by(() => {
@@ -132,24 +151,51 @@
 			<a href={resolve('admin/scenes')} class="btn btn--outline btn--sm mt-5">Buka daftar scene</a>
 		</div>
 	{:else}
-		<div class="surface flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
-			<label class="relative flex items-center gap-2 sm:w-80">
-				<Icon name="search" class="pointer-events-none absolute left-3 h-4 w-4 text-muted" />
-				<input
-					type="search"
-					bind:value={search}
-					placeholder="Cari hotspot atau scene…"
-					aria-label="Cari hotspot"
-					class="field-input mt-0! min-h-11 w-full pl-9!"
-				/>
-			</label>
-			<p class="text-xs text-muted" role="status">
-				{#if searchTerm}
-					{visibleHotspots.length} dari {data.hotspots.length} hotspot ditemukan di {groups.length} scene.
-				{:else}
-					Cari berdasarkan label, judul, atau scene asal dan tujuan.
-				{/if}
-			</p>
+		<div class="surface flex flex-col gap-3 px-4 py-4 sm:px-5">
+			<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+				<label class="relative flex items-center gap-2 sm:w-80">
+					<Icon name="search" class="pointer-events-none absolute left-3 h-4 w-4 text-muted" />
+					<input
+						type="search"
+						bind:value={search}
+						placeholder="Cari hotspot atau scene…"
+						aria-label="Cari hotspot"
+						class="field-input mt-0! min-h-11 w-full pl-9!"
+					/>
+				</label>
+				<p class="text-xs text-muted" role="status">
+					{#if searchTerm || category !== 'all'}
+						{visibleHotspots.length} dari {data.hotspots.length} hotspot ditemukan di {groups.length}
+						scene.
+					{:else}
+						Cari berdasarkan label, judul, atau scene asal dan tujuan.
+					{/if}
+				</p>
+			</div>
+			<div
+				role="group"
+				aria-label="Kategori hotspot"
+				class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+			>
+				{#each categories as item (item)}
+					<button
+						type="button"
+						aria-pressed={category === item}
+						onclick={() => (category = item)}
+						class="inline-flex min-h-10 items-center justify-between gap-2 rounded-full border px-3 text-sm font-medium transition-colors {category ===
+						item
+							? 'border-heading bg-heading text-paper'
+							: 'border-heading/20 text-heading hover:bg-heading/5'}"
+					>
+						{item === 'all' ? 'Semua' : typeLabel(item)}
+						<span
+							class="rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums {category === item
+								? 'bg-paper/15'
+								: 'bg-heading/10'}">{counts[item]}</span
+						>
+					</button>
+				{/each}
+			</div>
 		</div>
 		<div class="flex flex-col gap-5">
 			{#each groups as group (group.scene.id)}
@@ -225,11 +271,27 @@
 			{:else}
 				<div class="surface px-5 py-12 text-center">
 					<p class="text-sm wrap-anywhere text-muted">
-						Tidak ada hotspot yang cocok dengan pencarian “{search}”.
+						{#if category !== 'all' && matchingHotspots.length > 0}
+							Tidak ada hotspot dalam kategori {typeLabel(category)}{searchTerm
+								? ` untuk pencarian “${search.trim()}”`
+								: ''}.
+						{:else}
+							Tidak ada hotspot yang cocok dengan pencarian “{search}”.
+						{/if}
 					</p>
-					<button type="button" class="btn btn--outline btn--sm mt-4" onclick={() => (search = '')}
-						>Hapus pencarian</button
-					>
+					{#if category !== 'all' && matchingHotspots.length > 0}
+						<button
+							type="button"
+							class="btn btn--outline btn--sm mt-4"
+							onclick={() => (category = 'all')}>Tampilkan semua kategori</button
+						>
+					{:else}
+						<button
+							type="button"
+							class="btn btn--outline btn--sm mt-4"
+							onclick={() => (search = '')}>Hapus pencarian</button
+						>
+					{/if}
 				</div>
 			{/each}
 		</div>

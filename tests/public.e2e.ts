@@ -424,6 +424,29 @@ test.describe('admin dashboard', () => {
 		await expect(page.getByRole('button', { name: 'Simpan konten' })).toBeVisible();
 	});
 
+	test('counts hotspot categories within the search results', async ({ page }) => {
+		test.skip(!adminEmail || !adminPassword, 'Admin credentials are not configured.');
+		await loginAsAdmin(page);
+		await page.goto('/admin/hotspots');
+		const filters = page.getByRole('group', { name: 'Kategori hotspot' });
+		const edits = page.getByRole('button', { name: 'Edit', exact: true });
+		await page.getByRole('searchbox', { name: 'Cari hotspot' }).fill('jaba-pura');
+		await expect(filters.getByRole('button', { name: 'Semua 3' })).toBeVisible();
+		await filters.getByRole('button', { name: 'Navigasi 2' }).click();
+		await expect(edits).toHaveCount(2);
+		await filters.getByRole('button', { name: 'Informasi 1' }).click();
+		await expect(edits).toHaveCount(1);
+		await expect(page.getByText('Informasi gapura')).toBeVisible();
+		await filters.getByRole('button', { name: 'Eksternal 0' }).click();
+		await expect(edits).toHaveCount(0);
+		await page.getByRole('button', { name: 'Tampilkan semua kategori' }).click();
+		await expect(edits).toHaveCount(3);
+		await expect(filters.getByRole('button', { name: 'Semua 3' })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+	});
+
 	test('lists hotspots and opens one for editing', async ({ page }) => {
 		test.skip(!adminEmail || !adminPassword, 'Admin credentials are not configured.');
 
