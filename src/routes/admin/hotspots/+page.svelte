@@ -48,10 +48,34 @@
 		return ((value * 180) / Math.PI).toFixed(1);
 	}
 
+	let search = $state('');
+	const searchTerm = $derived(search.trim().toLowerCase());
+
+	function matchesScene(scene: SceneRow): boolean {
+		return (
+			scene.slug.toLowerCase().includes(searchTerm) ||
+			scene.translations.some(({ title }) => title.toLowerCase().includes(searchTerm))
+		);
+	}
+
+	const visibleHotspots = $derived(
+		searchTerm === ''
+			? data.hotspots
+			: data.hotspots.filter(
+					(hotspot) =>
+						matchesScene(hotspot.scene) ||
+						(hotspot.targetScene && matchesScene(hotspot.targetScene)) ||
+						hotspot.translations.some(
+							({ label, title }) =>
+								label.toLowerCase().includes(searchTerm) || title.toLowerCase().includes(searchTerm)
+						)
+				)
+	);
+
 	const groups = $derived.by(() => {
 		const map = new SvelteMap<string, SceneGroup>();
 
-		for (const hotspot of data.hotspots) {
+		for (const hotspot of visibleHotspots) {
 			const group = map.get(hotspot.scene.id);
 
 			if (group) {
@@ -79,7 +103,7 @@
 			<p class="eyebrow">Interaksi panorama</p>
 			<div class="mt-4 flex flex-wrap items-center gap-3">
 				<h1 class="display-lg text-heading">Hotspot</h1>
-				<span class="badge badge--quiet">{data.hotspots.length} hotspot</span>
+				<span class="badge badge--quiet">{visibleHotspots.length} hotspot</span>
 				<span class="badge badge--quiet">{groups.length} scene</span>
 			</div>
 			<p class="body-copy mt-3 max-w-2xl">
@@ -108,6 +132,25 @@
 			<a href={resolve('admin/scenes')} class="btn btn--outline btn--sm mt-5">Buka daftar scene</a>
 		</div>
 	{:else}
+		<div class="surface flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
+			<label class="relative flex items-center gap-2 sm:w-80">
+				<Icon name="search" class="pointer-events-none absolute left-3 h-4 w-4 text-muted" />
+				<input
+					type="search"
+					bind:value={search}
+					placeholder="Cari hotspot atau scene…"
+					aria-label="Cari hotspot"
+					class="field-input mt-0! min-h-11 w-full pl-9!"
+				/>
+			</label>
+			<p class="text-xs text-muted" role="status">
+				{#if searchTerm}
+					{visibleHotspots.length} dari {data.hotspots.length} hotspot ditemukan di {groups.length} scene.
+				{:else}
+					Cari berdasarkan label, judul, atau scene asal dan tujuan.
+				{/if}
+			</p>
+		</div>
 		<div class="flex flex-col gap-5">
 			{#each groups as group (group.scene.id)}
 				<section class="surface overflow-hidden">
@@ -179,6 +222,15 @@
 						{/each}
 					</div>
 				</section>
+			{:else}
+				<div class="surface px-5 py-12 text-center">
+					<p class="text-sm wrap-anywhere text-muted">
+						Tidak ada hotspot yang cocok dengan pencarian “{search}”.
+					</p>
+					<button type="button" class="btn btn--outline btn--sm mt-4" onclick={() => (search = '')}
+						>Hapus pencarian</button
+					>
+				</div>
 			{/each}
 		</div>
 	{/if}

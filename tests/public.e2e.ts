@@ -433,7 +433,20 @@ test.describe('admin dashboard', () => {
 		await expect(page.getByRole('heading', { name: 'Hotspot', exact: true })).toBeVisible();
 		await expect(page.getByText('Informasi gapura').first()).toBeVisible();
 
-		await page.getByRole('button', { name: 'Edit' }).first().click();
+		const search = page.getByRole('searchbox', { name: 'Cari hotspot' });
+		const edits = page.getByRole('button', { name: 'Edit', exact: true });
+		const total = await edits.count();
+		await search.fill('  JABA-PURA  ');
+		await expect(edits).toHaveCount(3);
+		await expect(page.getByRole('heading', { name: 'Madya Mandala' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Utama Mandala' })).toHaveCount(0);
+		await search.fill('xyz-no-hotspot');
+		await expect(edits).toHaveCount(0);
+		await page.getByRole('button', { name: 'Hapus pencarian' }).click();
+		await expect(edits).toHaveCount(total);
+		await search.fill('Gate information');
+		await expect(edits).toHaveCount(1);
+		await edits.click();
 		await expect(page).toHaveURL(/\/admin\/scenes\/.+\/hotspots\?hotspot=/);
 		const editor = page.locator('details[open]');
 		await expect(editor.getByRole('button', { name: 'Simpan hotspot' })).toBeVisible();
