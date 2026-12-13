@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { panoramaAsset } from '#lib/server/db/schema.ts';
 import { ValidationError } from '#lib/server/errors.ts';
-import { createPanoramaAsset } from '#lib/server/services/panorama.ts';
+import type { PanoramaReplacement } from '#lib/schemas/panorama-replacement.ts';
+import {
+	createPanoramaAsset,
+	requirePanoramaAsset,
+	replacePanoramaFiles,
+	type PanoramaAssetInput
+} from '#lib/server/services/panorama.ts';
 import { deletePanoramaFile, savePanoramaImage } from '#lib/server/storage/index.ts';
 
 export interface PanoramaUploadInput {
@@ -28,26 +34,60 @@ export async function uploadPanoramaAsset(input: PanoramaUploadInput): Promise<P
 		throw new ValidationError('Pilih file thumbnail.');
 	}
 
+	return saveImages(
+		input.original,
+		input.thumbnail,
+		input.preview,
+		projection,
+		createPanoramaAsset
+	);
+}
+
+export async function replacePanorama(input: PanoramaReplacement): Promise<PanoramaAsset> {
+	const asset = await requirePanoramaAsset(input.id);
+	return saveImages(
+		input.original,
+		input.thumbnail ?? null,
+		input.preview,
+		'equirectangular',
+		(files) => replacePanoramaFiles(asset, files),
+		asset.thumbnailPath
+	);
+}
+
+async function saveImages(
+	original: File,
+	thumbnail: File | null,
+	preview: File | null,
+	projection: string,
+	persist: (files: PanoramaAssetInput) => Promise<PanoramaAsset>,
+	existingThumbnail?: string
+): Promise<PanoramaAsset> {
 	const baseId = randomUUID();
 	const savedFiles: string[] = [];
 
 	try {
-		const originalImage = await savePanoramaImage(input.original, 'original', baseId);
+		const originalImage = await savePanoramaImage(original, 'original', baseId);
 		savedFiles.push(originalImage.publicPath);
 
-		const thumbnailImage = await savePanoramaImage(input.thumbnail, 'thumbnail', baseId);
-		savedFiles.push(thumbnailImage.publicPath);
+		let thumbnailPath = existingThumbnail;
+		if (thumbnail) {
+			const saved = await savePanoramaImage(thumbnail, 'thumbnail', baseId);
+			thumbnailPath = saved.publicPath;
+			savedFiles.push(thumbnailPath);
+		}
+		if (!thumbnailPath) throw new ValidationError('Pilih file thumbnail.');
 
 		let previewImage = null;
 
-		if (input.preview && input.preview.size > 0) {
-			previewImage = await savePanoramaImage(input.preview, 'preview', baseId);
+		if (preview && preview.size > 0) {
+			previewImage = await savePanoramaImage(preview, 'preview', baseId);
 			savedFiles.push(previewImage.publicPath);
 		}
 
-		return await createPanoramaAsset({
+		return await persist({
 			originalPath: originalImage.publicPath,
-			thumbnailPath: thumbnailImage.publicPath,
+			thumbnailPath,
 			previewPath: previewImage?.publicPath ?? null,
 			projection,
 			width: originalImage.width,

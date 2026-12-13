@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import ReplacePanorama from './ReplacePanorama.svelte';
 	import PanoramaViewer from '#lib/components/tour/PanoramaViewer.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { ALLOWED_IMAGE_LABEL, UPLOAD_LIMITS } from '#lib/upload/limits.ts';
@@ -83,9 +84,17 @@
 		<div class="alert alert--success" role="status">Thumbnail panorama berhasil diperbarui.</div>
 	{/if}
 
+	{#if form?.replaced}
+		<div class="alert alert--success" role="status">Foto 360° berhasil diganti.</div>
+	{/if}
+
+	{#key asset.originalPath}
+		<ReplacePanorama {asset} usage={data.usage} serverError={form?.replacementError} />
+	{/key}
+
 	<section id="thumbnail" class="surface scroll-mt-24 p-5 sm:p-6">
 		<div class="flex items-baseline gap-3 border-b border-charcoal/10 pb-4">
-			<span class="font-display text-lg leading-none text-gold-dark">01</span>
+			<span class="font-display text-lg leading-none text-gold-dark">02</span>
 			<div>
 				<h2 class="title-sm text-heading">Thumbnail panorama</h2>
 				<p class="field-help">Gambar kecil yang tampil di daftar scene dan navigasi tur.</p>
@@ -135,6 +144,10 @@
 	</section>
 
 	<div class="bg-navy p-2 sm:p-3">
-		<PanoramaViewer scenes={[previewScene]} sceneId={asset.id} lang="id" />
+		{#key asset.originalPath}<PanoramaViewer
+				scenes={[previewScene]}
+				sceneId={asset.id}
+				lang="id"
+			/>{/key}
 	</div>
 </div>

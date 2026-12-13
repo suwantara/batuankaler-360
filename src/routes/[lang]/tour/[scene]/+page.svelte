@@ -32,8 +32,8 @@
 
 <PageIntro
 	eyebrow={pageContent.eyebrow}
-	title={sceneTranslation.title}
-	description={sceneTranslation.description}
+	title={pageContent.title}
+	description={pageContent.description}
 />
 
 <TourStage

@@ -207,9 +207,9 @@ const id = {
 	pages: {
 		tour: {
 			eyebrow: 'Virtual tour',
-			title: 'Jelajahi kawasan dalam 360°.',
+			title: 'Jelajahi Pura Batuan Kaler',
 			description:
-				'Geser untuk melihat sekeliling, ketuk ikon hotspot untuk berpindah area atau membuka keterangan, dan buka layar penuh bila ingin lebih leluasa.',
+				'Telusuri setiap sudut kawasan pura dalam pengalaman virtual 360° dan kenali keunikan setiap areanya.',
 			notice:
 				'Scene dan hotspot dikelola pengelola. Keterangan area menyusul setelah diverifikasi.',
 			panel: {
@@ -532,9 +532,9 @@ const en: SiteDictionary = {
 	pages: {
 		tour: {
 			eyebrow: 'Virtual tour',
-			title: 'Explore the grounds in 360°.',
+			title: 'Explore Pura Batuan Kaler',
 			description:
-				'Drag to look around, tap a hotspot to move between areas or open notes, and use fullscreen when you want more room.',
+				'Discover every corner of the temple complex through an immersive 360° virtual experience.',
 			notice: 'Scenes and hotspots are managed by the caretakers. Area notes follow once verified.',
 			panel: {
 				sceneList: 'Scene list',

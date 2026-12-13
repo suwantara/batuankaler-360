@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, count, eq, or } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { panoramaAsset, scene, sitePage } from '#lib/server/db/schema.ts';
+import { hotspot, panoramaAsset, scene, sitePage } from '#lib/server/db/schema.ts';
 import { ConflictError, NotFoundError } from '#lib/server/errors.ts';
 import { deletePanoramaFile, savePanoramaImage } from '#lib/server/storage/index.ts';
 import { parseHomeShared } from '#lib/schemas/home-content.ts';
@@ -134,4 +134,51 @@ export async function deletePanoramaAsset(id: string) {
 		deletePanoramaFile(asset.thumbnailPath),
 		asset.previewPath ? deletePanoramaFile(asset.previewPath) : Promise.resolve()
 	]);
+}
+
+export async function panoramaUsage(id: string): Promise<{ slug: string; hotspots: number }[]> {
+	return db
+		.select({ slug: scene.slug, hotspots: count(hotspot.id) })
+		.from(scene)
+		.leftJoin(hotspot, eq(hotspot.sceneId, scene.id))
+		.where(eq(scene.panoramaAssetId, id))
+		.groupBy(scene.id)
+		.orderBy(asc(scene.sortOrder));
+}
+
+export async function replacePanoramaFiles(
+	asset: PanoramaAsset,
+	files: PanoramaAssetInput
+): Promise<PanoramaAsset> {
+	const [updated] = await db
+		.update(panoramaAsset)
+		.set({ ...files, tileBasePath: null, updatedAt: new Date() })
+		.where(
+			and(
+				eq(panoramaAsset.id, asset.id),
+				eq(panoramaAsset.originalPath, asset.originalPath),
+				eq(panoramaAsset.thumbnailPath, asset.thumbnailPath)
+			)
+		)
+		.returning();
+	if (!updated) throw new ConflictError('Aset sudah berubah. Muat ulang halaman dan coba lagi.');
+
+	// File lama bisa dipakai bersama oleh beberapa aset. Kegagalan pembersihan tidak membatalkan pembaruan.
+	for (const path of new Set([asset.originalPath, asset.thumbnailPath, asset.previewPath])) {
+		if (!path || path === updated.thumbnailPath || !path.includes('/panoramas/')) continue;
+		try {
+			const reference = await db.query.panoramaAsset.findFirst({
+				columns: { id: true },
+				where: or(
+					eq(panoramaAsset.originalPath, path),
+					eq(panoramaAsset.thumbnailPath, path),
+					eq(panoramaAsset.previewPath, path)
+				)
+			});
+			if (!reference) await deletePanoramaFile(path);
+		} catch (cause) {
+			console.error('Failed to clean up previous panorama file', cause);
+		}
+	}
+	return updated;
 }

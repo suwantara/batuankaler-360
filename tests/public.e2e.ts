@@ -143,7 +143,7 @@ test.describe('public website', () => {
 
 	test('renders the panorama viewer controls', async ({ page }) => {
 		await page.goto('/id/tour');
-		await expect(page.getByRole('heading', { level: 1 })).toContainText('Jelajahi kawasan');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Jelajahi Pura Batuan Kaler');
 		await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByRole('button', { name: 'Perbesar' })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Layar penuh' })).toBeVisible();
@@ -159,7 +159,9 @@ test.describe('public website', () => {
 		await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 });
 		await sceneList.getByRole('button', { name: 'Madya Mandala 02' }).click();
 		await expect(page).toHaveURL('/id/tour/madya-mandala');
+		await expect(page.locator('h1')).toHaveText('Jelajahi Pura Batuan Kaler');
 		await page.reload();
+		await expect(page.locator('h1')).toHaveText('Jelajahi Pura Batuan Kaler');
 
 		await expect(page.getByRole('heading', { level: 2, name: 'Madya Mandala' })).toBeVisible();
 		await expect(sceneList.getByRole('button', { name: 'Madya Mandala 02' })).toHaveAttribute(
@@ -205,9 +207,18 @@ test.describe('public website', () => {
 		await expect(panel).toBeVisible();
 	});
 
+	test('keeps the English tour introduction on scene links', async ({ page }) => {
+		await page.goto('/en/tour/jaba-pura');
+		await expect(page.locator('h1')).toHaveText('Explore Pura Batuan Kaler');
+		await expect(
+			page.getByText('Discover every corner of the temple complex', { exact: false })
+		).toBeVisible();
+	});
+
 	test('loads a scene from a direct URL', async ({ page }) => {
 		await page.goto('/id/tour/madya-mandala');
-		await expect(page.getByRole('heading', { level: 1 })).toContainText('Madya Mandala');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Jelajahi Pura Batuan Kaler');
+		await expect(page.getByRole('heading', { level: 2, name: 'Madya Mandala' })).toBeVisible();
 		await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 });
 	});
 
@@ -485,6 +496,24 @@ test.describe('admin dashboard', () => {
 		await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 });
 
 		const currentThumbnail = page.locator('img[alt="Thumbnail saat ini"]');
+		const assetUrl = page.url();
+		const originalThumbnail = await currentThumbnail.getAttribute('src');
+		const photo = page.getByLabel('Foto panorama baru');
+		await photo.setInputFiles('static/images/panoramas/scene-madya-thumb.jpg');
+		await expect(page.getByRole('alert')).toContainText('2000 piksel');
+		await page.getByRole('button', { name: 'Batal' }).click();
+		await photo.setInputFiles('static/images/panoramas/scene-madya.jpg');
+		await page.getByRole('button', { name: 'Ganti panorama' }).click();
+		await expect(page.getByRole('status')).toContainText('Foto 360° berhasil diganti.');
+		await expect(page).toHaveURL(assetUrl);
+		await expect(currentThumbnail).toHaveAttribute('src', originalThumbnail ?? '');
+		await photo.setInputFiles('static/images/panoramas/scene-utama.jpg');
+		await page.getByLabel('Buat ulang dari foto baru').check();
+		await page.getByRole('button', { name: 'Ganti panorama' }).click();
+		await expect(currentThumbnail).not.toHaveAttribute('src', originalThumbnail ?? '');
+		await page.reload();
+		await expect(page).toHaveURL(assetUrl);
+		await expect(currentThumbnail).not.toHaveAttribute('src', originalThumbnail ?? '');
 		const previousThumbnail = await currentThumbnail.getAttribute('src');
 		await page
 			.locator('input[name="thumbnail"]')
