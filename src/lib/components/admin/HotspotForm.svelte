@@ -177,12 +177,19 @@
 			</label>
 
 			<label class="mt-7 flex items-center gap-2.5 text-sm font-medium text-heading">
-				<input
-					type="checkbox"
-					name="isActive"
-					bind:checked={form.isActive}
-					class="h-4 w-4 rounded-xs border-line/25 text-heading accent-[var(--color-navy)]"
-				/>
+				<span class="relative h-5 w-5 shrink-0">
+					<input
+						type="checkbox"
+						name="isActive"
+						bind:checked={form.isActive}
+						class="peer h-full w-full appearance-none rounded-xs border-2 border-heading/70 checked:border-heading checked:bg-heading forced-colors:appearance-auto"
+					/>
+					<Icon
+						name="check"
+						strokeWidth={3}
+						class="pointer-events-none absolute inset-0 hidden h-full w-full text-paper peer-checked:block forced-colors:hidden!"
+					/>
+				</span>
 				Aktif
 			</label>
 		</div>
