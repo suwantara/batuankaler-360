@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SceneTargetPicker from './SceneTargetPicker.svelte';
 	import PanoramaViewer from '#lib/components/tour/PanoramaViewer.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import type { Locale } from '#lib/i18n/locales.ts';
@@ -96,9 +97,12 @@
 		externalUrl: 'URL eksternal'
 	};
 
-	function sceneLabel(scene: (typeof scenes)[number]): string {
-		return scene.translations.find((item) => item.locale === 'id')?.title ?? scene.id;
-	}
+	const targets = $derived(
+		scenes.map((scene) => ({
+			id: scene.id,
+			label: scene.translations.find((item) => item.locale === 'id')?.title ?? scene.id
+		}))
+	);
 </script>
 
 <form method="POST" {action} class="flex flex-col gap-5">
@@ -132,15 +136,7 @@
 				</select>
 			</label>
 
-			<label class="block">
-				<span class="field-label">Scene tujuan</span>
-				<select name="targetSceneId" class="field-input" bind:value={form.targetSceneId}>
-					<option value="">(Tidak ada)</option>
-					{#each scenes as scene (scene.id)}
-						<option value={scene.id}>{sceneLabel(scene)}</option>
-					{/each}
-				</select>
-			</label>
+			<SceneTargetPicker options={targets} bind:value={form.targetSceneId} />
 
 			<label class="block">
 				<span class="field-label">Urutan</span>
@@ -162,7 +158,7 @@
 					bind:value={form.yaw}
 					min="-180"
 					max="180"
-					step="0.1"
+					step="any"
 					class="field-input"
 				/>
 			</label>
@@ -175,7 +171,7 @@
 					bind:value={form.pitch}
 					min="-90"
 					max="90"
-					step="0.1"
+					step="any"
 					class="field-input"
 				/>
 			</label>

@@ -435,9 +435,47 @@ test.describe('admin dashboard', () => {
 
 		await page.getByRole('button', { name: 'Edit' }).first().click();
 		await expect(page).toHaveURL(/\/admin\/scenes\/.+\/hotspots\?hotspot=/);
-		await expect(
-			page.locator('details[open]').getByRole('button', { name: 'Simpan hotspot' })
-		).toBeVisible();
+		const editor = page.locator('details[open]');
+		await expect(editor.getByRole('button', { name: 'Simpan hotspot' })).toBeVisible();
+		await expect(editor.locator('input:invalid')).toHaveCount(0);
+		const picker = editor.getByRole('combobox', { name: 'Scene tujuan' });
+		await picker.fill('mandala');
+		await editor.getByRole('option', { name: 'Madya Mandala' }).click();
+		await expect(picker).toHaveValue('Madya Mandala');
+	});
+
+	test('searches and selects hotspot destinations without changing the target on Escape', async ({
+		page
+	}) => {
+		test.skip(!adminEmail || !adminPassword, 'Admin credentials are not configured.');
+		await loginAsAdmin(page);
+		await page.goto('/admin/scenes');
+		await page.locator('a[href*="/scenes/"][href$="/hotspots"]').first().click();
+
+		const form = page.locator('#hotspot-baru');
+		const picker = form.getByRole('combobox', { name: 'Scene tujuan' });
+		const target = form.locator('input[name="targetSceneId"]');
+		await picker.click();
+		await expect(form.getByRole('option', { name: 'Jaba Pura' })).toHaveCount(0);
+		await picker.fill('MANDALA');
+		await expect(form.getByRole('listbox').getByRole('option')).toHaveCount(2);
+		await picker.press('ArrowDown');
+		await picker.press('Enter');
+		await expect(picker).toHaveValue('Utama Mandala');
+		const previous = await target.inputValue();
+		expect(previous).not.toBe('');
+		await picker.fill('xyz12345');
+		await expect(form.getByRole('status')).toHaveText('Scene tidak ditemukan.');
+		await picker.press('Escape');
+		await expect(picker).toHaveValue('Utama Mandala');
+		await expect(target).toHaveValue(previous);
+		await picker.click();
+		await form.getByRole('option', { name: 'Madya Mandala' }).click();
+		await expect(picker).toHaveValue('Madya Mandala');
+		await expect(target).not.toHaveValue(previous);
+		await picker.click();
+		await form.getByRole('option', { name: '(Tidak ada)' }).click();
+		await expect(target).toHaveValue('');
 	});
 
 	test('picks scene coordinates from the panorama', async ({ page }) => {
