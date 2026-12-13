@@ -120,11 +120,7 @@
 	<header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
 		<div>
 			<p class="eyebrow">Interaksi panorama</p>
-			<div class="mt-4 flex flex-wrap items-center gap-3">
-				<h1 class="display-lg text-heading">Hotspot</h1>
-				<span class="badge badge--quiet">{visibleHotspots.length} hotspot</span>
-				<span class="badge badge--quiet">{groups.length} scene</span>
-			</div>
+			<h1 class="display-lg mt-4 text-heading">Hotspot</h1>
 			<p class="body-copy mt-3 max-w-2xl">
 				Daftar seluruh hotspot dari semua scene. Buka salah satu hotspot untuk mengubah posisi,
 				tipe, tujuan, atau kontennya.
