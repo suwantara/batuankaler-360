@@ -10,12 +10,13 @@
 	let { data, form }: PageProps = $props();
 
 	const values = $derived(form?.values ?? data.values);
-	const status = $derived(values.status);
+	const status = $derived(data.area.status);
+	const reviewer = $derived(data.user?.role === 'reviewer');
 	const created = $derived(page.url.searchParams.has('created'));
 </script>
 
 <svelte:head>
-	<title>Edit Area | Admin Pura Batuan Kaler 360</title>
+	<title>{reviewer ? 'Detail' : 'Edit'} Area | Admin Pura Batuan Kaler 360</title>
 </svelte:head>
 
 <div class="flex flex-col gap-6">
@@ -23,12 +24,14 @@
 		<div>
 			<p class="eyebrow">Konten</p>
 			<div class="mt-4 flex flex-wrap items-center gap-3">
-				<h1 class="display-lg text-heading">Edit area</h1>
+				<h1 class="display-lg text-heading">{reviewer ? 'Detail' : 'Edit'} area</h1>
 				<span class="badge {status === 'published' ? 'badge--published' : 'badge--draft'}">
 					{status === 'published' ? 'Tayang' : 'Draf'}
 				</span>
 			</div>
-			<p class="body-copy mt-3 max-w-2xl">/area/{data.area.slug}</p>
+			<p class="body-copy mt-3 max-w-2xl wrap-anywhere">
+				{data.area.translations.id.title || data.area.slug} · {data.area.sceneCount} scene
+			</p>
 		</div>
 
 		<div class="flex flex-wrap gap-2">
@@ -45,7 +48,7 @@
 		</div>
 	</header>
 
-	{#if form?.success || created}
+	{#if form?.success || (!form && created)}
 		<div class="alert alert--success" role="status">Area berhasil disimpan.</div>
 	{/if}
 
@@ -53,23 +56,24 @@
 		<div class="alert alert--error" role="alert">{form.deleteError}</div>
 	{/if}
 
-	<AreaForm {values} errors={form?.errors} action="?/save" submitLabel="Simpan area" />
+	<AreaForm {reviewer} {values} errors={form?.errors} action="?/save" submitLabel="Simpan area" />
 
-	<section class="surface border border-danger/20 p-5 sm:p-6">
-		<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-			<div>
-				<h2 class="title-sm text-heading">Hapus area</h2>
-				<p class="field-help">
-					Area hanya dapat dihapus jika tidak lagi digunakan oleh scene mana pun.
-				</p>
+	{#if data.user?.role === 'superadmin'}<section class="surface border border-danger/20 p-5 sm:p-6">
+			<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+				<div>
+					<h2 class="title-sm text-heading">Hapus area</h2>
+					<p class="field-help">
+						{#if data.area.sceneCount}Pindahkan {data.area.sceneCount} scene ke area lain sebelum menghapus
+							area ini.{:else}Penghapusan area bersifat permanen.{/if}
+					</p>
+				</div>
+				{#if !data.area.sceneCount}<ConfirmDeleteForm
+						action="?/delete"
+						fields={{}}
+						buttonLabel="Hapus area"
+						confirmTitle="Hapus area ini?"
+						confirmDescription="Area akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
+					/>{/if}
 			</div>
-			<ConfirmDeleteForm
-				action="?/delete"
-				fields={{}}
-				buttonLabel="Hapus area"
-				confirmTitle="Hapus area ini?"
-				confirmDescription="Area akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
-			/>
-		</div>
-	</section>
+		</section>{/if}
 </div>

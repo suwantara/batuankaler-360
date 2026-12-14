@@ -10,6 +10,17 @@
 
 	const values = $derived(form?.values ?? emptyPanoramaAssetFormValues);
 	const uploadSucceeded = $derived(page.url.searchParams.get('uploaded') === '1');
+
+	let query = $state('');
+	let status = $state('');
+	const writable = $derived(data.user?.role !== 'reviewer');
+	const filtered = $derived(
+		data.assets.filter(
+			(asset) =>
+				(!status || asset.processingStatus === status) &&
+				asset.originalPath.toLowerCase().includes(query.trim().toLowerCase())
+		)
+	);
 </script>
 
 <svelte:head>
@@ -21,17 +32,15 @@
 		<div>
 			<p class="eyebrow">Media</p>
 			<h1 class="display-lg mt-4 text-heading">Aset panorama</h1>
-			<p class="body-copy mt-3 max-w-2xl">
-				Upload panorama equirectangular dan kelola metadata aset. File disimpan di storage server
-				yang dikonfigurasi.
-			</p>
+			<p class="body-copy mt-2">Telusuri panorama 360° dan pilih aset untuk melihat pratinjau.</p>
 		</div>
-		<a href={resolve('admin/media/upload')} class="btn btn--primary btn--sm w-fit">
-			<Icon name="upload" class="h-3.5 w-3.5" />
-			Upload panorama
-		</a>
+		{#if writable}
+			<a href={resolve('admin/media/upload')} class="btn btn--primary btn--sm w-fit">
+				<Icon name="upload" class="h-3.5 w-3.5" />
+				Upload panorama
+			</a>
+		{/if}
 	</header>
-
 	{#if form?.success || uploadSucceeded}
 		<div class="alert alert--success" role="status">
 			{uploadSucceeded ? 'Aset panorama berhasil diunggah.' : 'Aset panorama berhasil disimpan.'}
@@ -42,13 +51,106 @@
 		<div class="alert alert--error" role="alert">{form.errors.form}</div>
 	{/if}
 
-	<div class="grid gap-6 xl:grid-cols-[1.35fr_0.65fr]">
-		<section class="surface p-5 sm:p-6">
-			<div class="flex items-baseline gap-3 border-b border-charcoal/10 pb-4">
-				<span class="font-display text-lg leading-none text-gold-dark">01</span>
-				<h2 class="title-sm text-heading">Tambah metadata aset</h2>
+	<section class="grid gap-4">
+		<div class="flex flex-wrap items-end gap-3">
+			<label class="min-w-0 flex-1 basis-56"
+				><span class="field-label">Cari panorama</span><input
+					class="field-input"
+					type="search"
+					placeholder="Nama atau lokasi file"
+					bind:value={query}
+				/></label
+			>
+			<label class="grow sm:grow-0"
+				><span class="field-label">Status pemrosesan</span><select
+					class="field-input"
+					bind:value={status}
+					><option value="">Semua status</option><option value="processed">Siap</option><option
+						value="uploaded">Diunggah</option
+					><option value="failed">Gagal</option></select
+				></label
+			>
+		</div>
+		<p role="status" class="text-sm text-muted">{filtered.length} dari {data.assets.length} aset</p>
+		{#if !filtered.length}<div class="surface p-10 text-center">
+				{#if data.assets.length}Panorama tidak ditemukan. <button
+						class="btn btn--outline btn--sm"
+						onclick={() => {
+							query = '';
+							status = '';
+						}}>Atur ulang</button
+					>{:else}Belum ada aset panorama.{/if}
 			</div>
-
+		{:else}
+			<div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+				{#each filtered as asset (asset.id)}
+					<article class="surface min-w-0 overflow-hidden" data-testid="asset-row">
+						<a
+							href={resolve(`admin/media/${asset.id}`)}
+							class="block"
+							aria-label="Pratinjau {asset.originalPath}"
+							><img
+								loading="lazy"
+								class="aspect-[2/1] w-full bg-sand/30 object-cover"
+								src={asset.thumbnailPath}
+								alt=""
+							/></a
+						>
+						<div class="p-4">
+							<h2 class="truncate text-sm font-semibold text-heading" title={asset.originalPath}>
+								<span class="sr-only"
+									>{asset.originalPath.slice(0, asset.originalPath.lastIndexOf('/') + 1)}</span
+								>{asset.originalPath.split('/').pop()}
+							</h2>
+							<div
+								class="my-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted"
+							>
+								<span>{asset.width}{asset.height ? ` × ${asset.height}` : ''} px</span>
+								<span
+									class="badge {asset.processingStatus === 'processed'
+										? 'badge--published'
+										: 'badge--draft'}"
+									>{asset.processingStatus === 'processed'
+										? 'Siap'
+										: asset.processingStatus === 'failed'
+											? 'Gagal'
+											: 'Diunggah'}</span
+								>
+							</div>
+							<div class="flex flex-wrap items-center gap-4 border-t border-charcoal/10 pt-3">
+								<a
+									href={resolve(`admin/media/${asset.id}`)}
+									class="inline-flex items-center gap-1.5 text-xs font-semibold text-heading transition-colors hover:text-gold-dark"
+								>
+									Detail aset
+									<Icon name="eye" class="h-3.5 w-3.5" />
+								</a>
+								{#if writable}<form method="GET" action={resolve('admin/scenes/new')}>
+										<input type="hidden" name="asset" value={asset.id} />
+										<button
+											type="submit"
+											class="inline-flex items-center gap-1.5 text-xs font-semibold text-heading transition-colors hover:text-gold-dark"
+										>
+											Buat scene
+											<Icon name="plus" class="h-3.5 w-3.5" />
+										</button>
+									</form>{/if}<ConfirmDeleteForm
+									action="?/delete"
+									fields={{ assetId: asset.id }}
+									buttonLabel="Hapus"
+									buttonClass="inline-flex items-center gap-1.5 text-xs font-semibold text-danger transition-colors hover:text-danger/70"
+									buttonTestId="delete-asset"
+									confirmTitle="Hapus aset panorama?"
+									confirmDescription="Aset dan file panorama akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
+								/>
+							</div>
+						</div>
+					</article>{/each}
+			</div>{/if}
+	</section>
+	{#if writable}<details open={!!form?.values} class="surface p-5">
+			<summary class="cursor-pointer font-semibold text-heading">Tambah metadata aset</summary>
+			<p class="field-help">Gunakan untuk file panorama 2:1 yang sudah tersimpan di server.</p>
 			<form method="POST" action="?/metadata" class="mt-5 grid gap-5 sm:grid-cols-2">
 				<label class="block sm:col-span-2">
 					<span class="field-label">Path panorama asli</span>
@@ -147,104 +249,5 @@
 					</button>
 				</div>
 			</form>
-		</section>
-
-		<aside class="surface surface--dark h-fit p-6">
-			<p class="meta text-[0.58rem] text-gold-light/60">Panduan singkat</p>
-			<div class="mt-5 flex flex-col gap-5">
-				<div>
-					<p class="text-sm font-semibold text-ivory">Metadata bukan upload</p>
-					<p class="mt-1.5 text-xs leading-relaxed text-ivory/55">
-						Form ini mencatat referensi file yang sudah tersedia. Untuk mengunggah file baru,
-						gunakan halaman upload.
-					</p>
-				</div>
-				<div class="border-t border-ivory/10 pt-5">
-					<p class="text-sm font-semibold text-ivory">Rasio panorama</p>
-					<p class="mt-1.5 text-xs leading-relaxed text-ivory/55">
-						Gunakan panorama equirectangular dengan rasio 2:1 dan aset berstatus processed sebelum
-						dipublikasikan.
-					</p>
-				</div>
-				<div class="border-t border-ivory/10 pt-5">
-					<a href={resolve('admin/media/upload')} class="link-arrow link-arrow--light">
-						Upload panorama
-						<Icon name="upload" class="h-3.5 w-3.5" />
-					</a>
-				</div>
-			</div>
-		</aside>
-	</div>
-
-	<section class="surface overflow-hidden">
-		<div class="flex items-center justify-between gap-4 border-b border-charcoal/10 px-5 py-4">
-			<h2 class="title-sm text-heading">Daftar aset</h2>
-			<span class="badge badge--quiet">{data.assets.length} aset</span>
-		</div>
-
-		{#if data.assets.length === 0}
-			<div class="flex flex-col items-center px-5 py-14 text-center">
-				<Icon name="image" class="h-7 w-7 text-heading/20" />
-				<p class="mt-4 text-sm text-muted">Belum ada aset panorama.</p>
-				<a href={resolve('admin/media/upload')} class="btn btn--outline btn--sm mt-5">
-					Upload panorama pertama
-				</a>
-			</div>
-		{:else}
-			<div class="divide-y divide-charcoal/10">
-				{#each data.assets as asset (asset.id)}
-					<div
-						class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
-						data-testid="asset-row"
-					>
-						<div class="flex min-w-0 items-center gap-4">
-							<img
-								src={asset.thumbnailPath}
-								alt=""
-								class="h-14 w-20 shrink-0 border border-charcoal/10 object-cover"
-								loading="lazy"
-							/>
-							<div class="min-w-0">
-								<p class="truncate text-sm font-medium text-heading">{asset.originalPath}</p>
-								<p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-									<span>{asset.width}{asset.height ? ` × ${asset.height}` : ''} px</span>
-									<span class="h-1 w-1 rounded-full bg-charcoal/20" aria-hidden="true"></span>
-									<span>{asset.projection}</span>
-								</p>
-							</div>
-						</div>
-						<div class="flex flex-wrap items-center gap-3 sm:justify-end">
-							<span class="badge badge--quiet">{asset.processingStatus}</span>
-							<a
-								href={resolve(`admin/media/${asset.id}`)}
-								class="inline-flex items-center gap-1.5 text-xs font-semibold text-heading transition-colors hover:text-gold-dark"
-							>
-								Detail aset
-								<Icon name="eye" class="h-3.5 w-3.5" />
-							</a>
-							<form method="GET" action={resolve('admin/scenes/new')}>
-								<input type="hidden" name="asset" value={asset.id} />
-								<button
-									type="submit"
-									class="inline-flex items-center gap-1.5 text-xs font-semibold text-heading transition-colors hover:text-gold-dark"
-								>
-									Buat scene
-									<Icon name="plus" class="h-3.5 w-3.5" />
-								</button>
-							</form>
-							<ConfirmDeleteForm
-								action="?/delete"
-								fields={{ assetId: asset.id }}
-								buttonLabel="Hapus"
-								buttonClass="inline-flex items-center gap-1.5 text-xs font-semibold text-danger transition-colors hover:text-danger/70"
-								buttonTestId="delete-asset"
-								confirmTitle="Hapus aset panorama?"
-								confirmDescription="Aset dan file panorama akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
-							/>
-						</div>
-					</div>
-				{/each}
-			</div>
-		{/if}
-	</section>
+		</details>{/if}
 </div>

@@ -1,3 +1,4 @@
+import { requireSuperadmin } from '#lib/server/permissions.ts';
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
 	galleryItemFormSchema,
@@ -76,7 +77,8 @@ export const actions: Actions = {
 		}
 	},
 
-	delete: async ({ params }) => {
+	delete: async ({ locals, params }) => {
+		requireSuperadmin(locals);
 		try {
 			await deleteGalleryItem(params.id);
 		} catch (cause) {

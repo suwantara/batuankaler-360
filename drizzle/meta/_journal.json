@@ -57,6 +57,13 @@
       "when": 1797236670676,
       "tag": "0007_article_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797243858875,
+      "tag": "0008_admin_roles",
+      "breakpoints": true
     }
   ]
 }

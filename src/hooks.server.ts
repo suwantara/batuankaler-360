@@ -1,5 +1,7 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
-import { redirect } from '@sveltejs/kit';
+import { canAccess } from '#lib/server/permissions.ts';
+import { roleSchema } from '#lib/schemas/users.ts';
+import { error, redirect } from '@sveltejs/kit';
 import { building } from '$app/env';
 import { auth } from '#lib/server/auth.ts';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
@@ -37,19 +39,23 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (hasSessionCookie) {
 		const session = await auth.api.getSession({ headers: event.request.headers });
 
-		if (session) {
+		const role = roleSchema.safeParse(session?.user.role);
+		if (session?.user.isActive && role.success) {
 			event.locals.session = session.session;
-			event.locals.user = session.user;
+			event.locals.user = { ...session.user, role: role.data };
 		}
 	}
 
-	if (path === '/admin' || path.startsWith('/admin/')) {
-		if (!event.locals.user && path !== '/admin/login') {
+	const route = event.route.id ?? path;
+	if (route === '/admin' || route.startsWith('/admin/')) {
+		if (event.locals.user && !canAccess(event.locals.user.role, route, event.request.method))
+			error(403, 'Anda tidak memiliki izin untuk tindakan ini.');
+		if (!event.locals.user && route !== '/admin/login') {
 			const redirectTo = `${path}${event.url.search}`;
 			return redirect(303, `/admin/login?redirectTo=${encodeURIComponent(redirectTo)}`);
 		}
 
-		if (event.locals.user && path === '/admin/login') {
+		if (event.locals.user && route === '/admin/login') {
 			return redirect(303, '/admin/dashboard');
 		}
 	}

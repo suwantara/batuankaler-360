@@ -1,3 +1,4 @@
+import { requireSuperadmin } from '#lib/server/permissions.ts';
 import { fail } from '@sveltejs/kit';
 import {
 	collectFieldErrors,
@@ -72,7 +73,8 @@ export const actions: Actions = {
 		}
 	},
 
-	delete: async ({ request }) => {
+	delete: async ({ locals, request }) => {
+		requireSuperadmin(locals);
 		const raw = Object.fromEntries(await request.formData()) as Record<string, string>;
 		const assetId = raw.assetId;
 

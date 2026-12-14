@@ -5,7 +5,7 @@ import type { User, Session } from 'better-auth';
 declare global {
 	namespace App {
 		interface Locals {
-			user?: User;
+			user?: User & { role: import('#lib/schemas/users.ts').Role };
 			session?: Session;
 		}
 

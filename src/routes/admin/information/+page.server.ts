@@ -1,3 +1,4 @@
+import { requireSuperadmin } from '#lib/server/permissions.ts';
 import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { informationSchema, collectFieldErrors } from '#lib/schemas/scene.ts';
@@ -28,7 +29,8 @@ export const actions: Actions = {
 		}
 		redirect(303, '/admin/information?saved=1');
 	},
-	delete: async ({ request }) => {
+	delete: async ({ locals, request }) => {
+		requireSuperadmin(locals);
 		const id = z.uuid().safeParse((await request.formData()).get('id'));
 		if (!id.success) return fail(400, { id: null, errors: { form: 'ID tidak valid.' } });
 		try {

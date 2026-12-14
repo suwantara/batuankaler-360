@@ -18,6 +18,9 @@ if (password.length < 12) {
 }
 
 const provisioningAuth = betterAuth({
+	user: {
+		additionalFields: { role: { type: 'string', input: false, defaultValue: 'superadmin' } }
+	},
 	baseURL: process.env.ORIGIN ?? 'http://localhost:5173',
 	secret: process.env.BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, { provider: 'pg' }),

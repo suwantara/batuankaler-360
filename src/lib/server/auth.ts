@@ -5,7 +5,21 @@ import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { db } from '#lib/server/db/index.ts';
 
+import { isActiveUser } from './services/users.ts';
 export const auth = betterAuth({
+	user: {
+		additionalFields: {
+			role: { type: 'string', input: false, defaultValue: 'reviewer' },
+			isActive: { type: 'boolean', input: false, defaultValue: true }
+		}
+	},
+	databaseHooks: {
+		session: {
+			create: {
+				before: async (session) => ((await isActiveUser(session.userId)) ? undefined : false)
+			}
+		}
+	},
 	baseURL: ORIGIN,
 	secret: BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, { provider: 'pg' }),

@@ -1,10 +1,30 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { localeHref } from '#lib/i18n/index.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	let ready = $state(false);
+	onMount(() => {
+		ready = true;
+	});
+
+	let query = $state('');
+	let status = $state('');
+	const reviewer = $derived(data.user?.role === 'reviewer');
+	const search = $derived(query.trim().toLowerCase());
+	const visible = $derived(
+		data.areas.filter(
+			(area) =>
+				(!status || area.status === status) &&
+				[area.slug, area.translations.id.title, area.translations.en.title].some((value) =>
+					value.toLowerCase().includes(search)
+				)
+		)
+	);
 
 	function areaTitle(area: (typeof data.areas)[number]): string {
 		return area.translations.id.title.trim() || area.slug;
@@ -27,83 +47,107 @@
 		<div>
 			<p class="eyebrow">Konten</p>
 			<h1 class="display-lg mt-4 text-heading">Area</h1>
-			<p class="body-copy mt-3 max-w-2xl">
-				Kelola nama, deskripsi, urutan, dan status publikasi area kawasan pura.
-			</p>
+			<p class="body-copy mt-2">Area ditampilkan sesuai urutan di situs publik.</p>
 		</div>
-		<a href={resolve('admin/areas/new')} class="btn btn--primary btn--sm w-fit">
-			Tambah area
-			<Icon name="plus" class="h-3.5 w-3.5" />
-		</a>
+		{#if !reviewer}<a href={resolve('admin/areas/new')} class="btn btn--primary btn--sm w-fit">
+				<Icon name="plus" class="h-4 w-4" />Tambah area</a
+			>{/if}
 	</header>
 
-	<div class="surface overflow-hidden">
-		{#if data.areas.length === 0}
-			<div class="flex flex-col items-center px-5 py-16 text-center">
-				<span
-					class="flex h-12 w-12 items-center justify-center rounded-full border border-charcoal/10 bg-sand/60"
-				>
-					<Icon name="cube" class="h-5 w-5 text-heading/35" />
-				</span>
-				<p class="mt-5 text-sm text-muted">Belum ada area.</p>
-				<a href={resolve('admin/areas/new')} class="btn btn--outline btn--sm mt-5">
-					Buat area pertama
-				</a>
+	<section class="grid min-w-0 gap-4" aria-label="Daftar area">
+		{#if data.areas.length}
+			<div class="flex flex-wrap items-end gap-3">
+				<label class="min-w-0 flex-1 basis-56">
+					<span class="field-label">Cari area</span>
+					<input
+						type="search"
+						disabled={!ready}
+						class="field-input"
+						bind:value={query}
+						placeholder="Nama area atau slug"
+					/>
+				</label>
+				<label class="grow sm:grow-0">
+					<span class="field-label">Publikasi</span>
+					<select disabled={!ready} class="field-input" bind:value={status}>
+						<option value="">Semua status</option>
+						<option value="published">Tayang</option>
+						<option value="draft">Draf</option>
+					</select>
+				</label>
 			</div>
-		{:else}
-			<div class="divide-y divide-charcoal/10">
-				{#each data.areas as area (area.id)}
-					<div
-						class="flex flex-col gap-4 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between"
-					>
-						<div class="min-w-0">
-							<div class="flex flex-wrap items-center gap-2">
-								<p class="truncate text-sm font-semibold text-heading">{areaTitle(area)}</p>
-								<span
-									class="badge {area.status === 'published' ? 'badge--published' : 'badge--draft'}"
-								>
-									{area.status === 'published' ? 'Tayang' : 'Draf'}
-								</span>
-							</div>
-							<p class="mt-0.5 truncate text-xs text-muted">/area/{area.slug}</p>
-							<p
-								class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.7rem] text-muted"
+			<p role="status" class="text-sm text-muted">{visible.length} dari {data.areas.length} area</p>
+		{/if}
+		{#if visible.length}
+			<div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+				{#each visible as area (area.id)}
+					{@const en = area.translations.en}
+					<article class="surface flex min-w-0 flex-col p-5 sm:p-6">
+						<header class="flex items-center justify-between gap-2">
+							<span class="flex items-center gap-2 text-xs text-muted"
+								>Urutan<span class="font-display text-3xl text-gold-dark"
+									>{String(area.sortOrder).padStart(2, '0')}</span
+								></span
 							>
-								<span>{area.sceneCount} scene</span>
-								<span class="h-1 w-1 rounded-full bg-charcoal/20" aria-hidden="true"></span>
-								<span>Diperbarui {updatedLabel(area)}</span>
-							</p>
+							<span
+								class="badge {area.status === 'published' ? 'badge--published' : 'badge--draft'}"
+								>{area.status === 'published' ? 'Tayang' : 'Draf'}</span
+							>
+						</header>
+						<h2 class="mt-4 font-display text-3xl wrap-anywhere text-heading">{areaTitle(area)}</h2>
+						<p class="mt-1 text-xs wrap-anywhere text-muted">/area/{area.slug}</p>
+						<p class="mt-4 mb-5 line-clamp-3 text-sm leading-relaxed wrap-anywhere text-muted">
+							{area.translations.id.description.trim() || 'Deskripsi belum diisi.'}
+						</p>
+						<div class="mt-auto flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium text-heading">
+							<span class="inline-flex items-center gap-1.5"
+								><Icon name="layers" class="h-4 w-4" />{area.sceneCount} scene</span
+							>
+							<span class="inline-flex items-center gap-1.5"
+								><Icon name="globe" class="h-4 w-4" />{en.title.trim() && en.description.trim()
+									? 'ID · EN'
+									: 'EN belum lengkap'}</span
+							>
 						</div>
-
-						<div class="flex flex-wrap items-center gap-3 lg:justify-end">
+						<p class="mt-3 text-xs text-muted">Diperbarui {updatedLabel(area)}</p>
+						<footer
+							class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-charcoal/10 pt-4"
+						>
 							{#if area.status === 'published'}
 								<a
 									href={localeHref('id', `/area/${area.slug}`)}
-									class="inline-flex items-center gap-1.5 text-xs font-semibold text-muted transition-colors hover:text-heading"
+									class="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-heading hover:underline"
 								>
-									<Icon name="eye" class="h-3.5 w-3.5" />
-									Lihat
-								</a>
+									<Icon name="eye" class="h-4 w-4" />Lihat<span class="sr-only">
+										{areaTitle(area)} di situs</span
+									></a
+								>
 							{/if}
-							<a
-								href={resolve(`admin/areas/${area.id}`)}
-								class="inline-flex items-center gap-1.5 text-xs font-semibold text-heading transition-colors hover:text-gold-dark"
+							<a href={resolve(`admin/areas/${area.id}`)} class="btn btn--outline btn--sm ml-auto"
+								>{reviewer ? 'Detail' : 'Edit'}<span class="sr-only"> {areaTitle(area)}</span><Icon
+									name="arrow-right"
+									class="h-4 w-4"
+								/></a
 							>
-								Edit
-								<Icon name="arrow-right" class="h-3.5 w-3.5" />
-							</a>
-						</div>
-					</div>
+						</footer>
+					</article>
 				{/each}
 			</div>
+		{:else}
+			<div class="surface flex flex-col items-center gap-4 p-10 text-center">
+				<Icon name="cube" class="h-7 w-7 text-muted" />
+				{#if data.areas.length}
+					<p class="text-heading">Tidak ada area yang cocok.</p>
+					<button
+						type="button"
+						class="btn btn--outline btn--sm"
+						onclick={() => {
+							query = '';
+							status = '';
+						}}>Atur ulang</button
+					>
+				{:else}<p class="text-heading">Belum ada area.</p>{/if}
+			</div>
 		{/if}
-	</div>
-
-	<div class="surface flex items-start gap-4 p-5">
-		<Icon name="info" class="mt-0.5 h-5 w-5 shrink-0 text-gold-dark/70" />
-		<p class="max-w-3xl text-sm leading-relaxed text-muted">
-			Area yang masih digunakan oleh scene tidak dapat dihapus. Pindahkan scene ke area lain
-			terlebih dahulu.
-		</p>
-	</div>
+	</section>
 </div>

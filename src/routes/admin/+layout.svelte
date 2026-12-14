@@ -65,7 +65,8 @@
 		{ label: 'Galeri', href: resolve('admin/gallery'), icon: 'eye' },
 		{ label: 'Area', href: resolve('admin/areas'), icon: 'cube' },
 		{ label: 'Halaman', href: resolve('admin/pages'), icon: 'file' },
-		{ label: 'Kunjungan', href: resolve('admin/content'), icon: 'compass' }
+		{ label: 'Kunjungan', href: resolve('admin/content'), icon: 'compass' },
+		{ label: 'Pengguna', href: resolve('admin/users'), icon: 'user' }
 	];
 	const settingsItem: { label: string; href: string; icon: IconName } = {
 		label: 'Pengaturan akun',
@@ -152,14 +153,16 @@
 			>
 				<p class="meta px-3 pb-2 text-[0.58rem] text-ivory/55">Panel</p>
 				{#each navItems as item (item.href)}
-					<a
-						href={item.href}
-						aria-current={isActive(item.href) ? 'page' : undefined}
-						class="admin-nav-link shrink-0 whitespace-nowrap"
-					>
-						<Icon name={item.icon} class="h-4 w-4 shrink-0" />
-						{item.label}
-					</a>
+					{#if item.href !== resolve('admin/users') || data.user?.role === 'superadmin'}
+						<a
+							href={item.href}
+							aria-current={isActive(item.href) ? 'page' : undefined}
+							class="admin-nav-link shrink-0 whitespace-nowrap"
+						>
+							<Icon name={item.icon} class="h-4 w-4 shrink-0" />
+							{item.label}
+						</a>
+					{/if}
 				{/each}
 			</nav>
 
@@ -249,11 +252,28 @@
 					</div>
 				</div>
 			{/if}
-			<main class="p-4 sm:p-6 lg:p-10">
+			<main
+				class:readonly={data.user?.role === 'reviewer' && page.route.id !== '/admin/settings'}
+				class="p-4 sm:p-6 lg:p-10"
+			>
 				<div class="mx-auto max-w-6xl">
+					{#if data.user?.role === 'reviewer' && page.route.id !== '/admin/settings'}<p
+							class="alert mb-5"
+						>
+							Mode peninjau · Anda hanya dapat melihat konten.
+						</p>{/if}
 					{@render children()}
 				</div>
 			</main>
 		</div>
 	</div>
 {/if}
+
+<style>
+	.readonly :global(form[method='post' i] button[type='submit']),
+	.readonly :global(a[href$='/new']),
+	.readonly :global(a[href='/admin/media/upload']),
+	.readonly :global(form[action$='/new']) {
+		display: none;
+	}
+</style>

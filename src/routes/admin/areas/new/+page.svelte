@@ -28,5 +28,11 @@
 		</a>
 	</header>
 
-	<AreaForm {values} errors={form?.errors} action="?/save" submitLabel="Buat area" />
+	<AreaForm
+		reviewer={data.user?.role === 'reviewer'}
+		{values}
+		errors={form?.errors}
+		action="?/save"
+		submitLabel="Buat area"
+	/>
 </div>

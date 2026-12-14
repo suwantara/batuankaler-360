@@ -1,3 +1,4 @@
+import { requireSuperadmin } from '#lib/server/permissions.ts';
 import { randomUUID } from 'node:crypto';
 import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
@@ -11,8 +12,8 @@ import {
 } from '#lib/server/storage/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async () => {
-	return { storage: getStorageStatus() };
+export const load: PageServerLoad = async ({ locals }) => {
+	return { storage: locals.user?.role === 'superadmin' ? getStorageStatus() : null };
 };
 
 export const actions: Actions = {
@@ -120,7 +121,8 @@ export const actions: Actions = {
 		}
 	},
 
-	testStorage: async () => {
+	testStorage: async ({ locals }) => {
+		requireSuperadmin(locals);
 		let publicPath: string | undefined;
 
 		try {

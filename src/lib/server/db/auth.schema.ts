@@ -2,6 +2,8 @@ import { relations } from 'drizzle-orm';
 import { pgTable, text, timestamp, boolean, index } from 'drizzle-orm/pg-core';
 
 export const user = pgTable('user', {
+	role: text('role').default('reviewer').notNull(),
+	isActive: boolean('is_active').default(true).notNull(),
 	id: text('id').primaryKey(),
 	name: text('name').notNull(),
 	email: text('email').notNull().unique(),

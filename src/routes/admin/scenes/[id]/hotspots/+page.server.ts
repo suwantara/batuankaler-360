@@ -1,3 +1,4 @@
+import { requireSuperadmin } from '#lib/server/permissions.ts';
 import { z } from 'zod';
 import { listInformation } from '#lib/server/services/information.ts';
 import { error, fail, redirect } from '@sveltejs/kit';
@@ -208,7 +209,8 @@ export const actions: Actions = {
 		}
 	},
 
-	delete: async ({ params, request }) => {
+	delete: async ({ locals, params, request }) => {
+		requireSuperadmin(locals);
 		if (!z.uuid().safeParse(params.id).success) error(404, 'Scene tidak ditemukan.');
 		const raw = await readForm(request);
 		const hotspotId = raw.hotspotId;

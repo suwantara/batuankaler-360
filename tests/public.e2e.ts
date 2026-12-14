@@ -789,6 +789,14 @@ test.describe('admin dashboard', () => {
 		await page.getByRole('button', { name: 'Simpan area' }).click();
 		await expect(page.getByRole('status')).toContainText('Area berhasil disimpan.');
 
+		await page.goto('/admin/areas');
+		await page.getByPlaceholder('Nama area atau slug').fill(slug);
+		await page.getByRole('combobox', { name: 'Publikasi' }).selectOption('published');
+		await expect(page.getByText('Tidak ada area yang cocok.')).toBeVisible();
+		await page.getByRole('combobox', { name: 'Publikasi' }).selectOption('draft');
+		const card = page.getByRole('article').filter({ hasText: slug });
+		await expect(card).toContainText(`${title} Diperbarui`);
+		await card.getByRole('link', { name: /Edit/ }).click();
 		await page.getByRole('button', { name: 'Hapus area' }).click();
 		const areaDialog = page.getByRole('dialog', { name: 'Hapus area ini?' });
 		await expect(areaDialog).toBeVisible();
