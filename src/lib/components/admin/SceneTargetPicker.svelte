@@ -15,7 +15,7 @@
 		placeholder?: string;
 		emptyLabel?: string;
 		onchoose?: (id: string) => void;
-		options: { id: string; label: string }[];
+		options: { id: string; label: string; thumbnail?: string }[];
 		value: string;
 	} = $props();
 
@@ -27,7 +27,7 @@
 	const selected = $derived(options.find((item) => item.id === value));
 	const matches = $derived.by(() => {
 		const term = query?.trim().toLowerCase();
-		if (!term) return [{ id: '', label: emptyLabel }, ...options];
+		if (!term) return [{ id: '', label: emptyLabel, thumbnail: undefined }, ...options];
 		return options.filter((item) => item.label.toLowerCase().includes(term));
 	});
 
@@ -57,8 +57,10 @@
 	}
 
 	function choose(sceneId: string): void {
-		value = sceneId;
-		onchoose?.(sceneId);
+		if (sceneId !== value) {
+			value = sceneId;
+			onchoose?.(sceneId);
+		}
 		close();
 	}
 
@@ -137,7 +139,13 @@
 							onmousedown={(event) => event.preventDefault()}
 							onclick={() => choose(option.id)}
 						>
-							{option.label}
+							{#if option.thumbnail}<img
+									class="h-11 w-16 shrink-0 rounded-xs object-cover"
+									src={option.thumbnail}
+									alt=""
+									loading="lazy"
+								/>{/if}
+							<span class="min-w-0 flex-1 wrap-anywhere">{option.label}</span>
 							{#if option.id === value}<Icon
 									name="check"
 									class="h-4 w-4 shrink-0 text-gold-dark"
@@ -146,7 +154,7 @@
 					{/each}
 				</div>
 				{#if matches.length === 0}<p class="p-3 text-sm text-muted" role="status">
-						{name === 'targetSceneId' ? 'Scene tidak ditemukan.' : 'Tidak ada hasil.'}
+						{name === 'targetSceneId' ? 'Lokasi tidak ditemukan.' : 'Tidak ada hasil.'}
 					</p>{/if}
 			</div>
 		{/if}

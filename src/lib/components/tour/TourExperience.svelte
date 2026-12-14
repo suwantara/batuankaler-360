@@ -98,6 +98,8 @@
 			/>
 
 			{#if infoHotspot}
+				{@const indonesianBody =
+					lang === 'en' && infoHotspot.translations.en.body === infoHotspot.translations.id.body}
 				<div
 					class="surface absolute inset-x-3 bottom-24 z-30 p-5 shadow-2xl sm:inset-x-auto sm:top-4 sm:right-4 sm:bottom-auto sm:max-w-sm"
 					role="region"
@@ -120,7 +122,8 @@
 							<Icon name="close" class="h-4 w-4" />
 						</button>
 					</div>
-					<p class="mt-3 text-sm leading-relaxed text-body">
+					{#if indonesianBody}<p class="mt-3 text-xs text-muted">{panelLabels.infoLanguage}</p>{/if}
+					<p lang={indonesianBody ? 'id' : lang} class="mt-3 text-sm leading-relaxed text-body">
 						{infoHotspot.translations[lang].body}
 					</p>
 					<p class="mt-4 border-t border-charcoal/10 pt-3 text-xs leading-relaxed text-muted">

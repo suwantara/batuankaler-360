@@ -25,6 +25,7 @@
 		onready,
 		fullscreenTarget,
 		pickMode = false,
+		showInitialMarker = true,
 		compact = false
 	}: {
 		scenes: TourScene[];
@@ -36,6 +37,7 @@
 		onready?: (handle: PanoramaViewerHandle | null) => void;
 		fullscreenTarget?: HTMLElement | null;
 		pickMode?: boolean;
+		showInitialMarker?: boolean;
 		compact?: boolean;
 	} = $props();
 
@@ -207,7 +209,7 @@
 			ready = true;
 			onready?.({ captureThumbnail });
 
-			if (pickMode) {
+			if (pickMode && showInitialMarker) {
 				placePickMarker({
 					yaw: initialScene.initialView.yaw,
 					pitch: initialScene.initialView.pitch

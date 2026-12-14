@@ -16,6 +16,20 @@ function hasPgDump(): boolean {
 
 let adminCookies: Awaited<ReturnType<BrowserContext['cookies']>> | undefined;
 
+async function startPoint(page: Page, kind: 'information' | 'navigation'): Promise<void> {
+	const form = page.locator('#hotspot-baru');
+	const next = form.getByRole('button', { name: 'Lanjutkan' });
+	await expect(next).toBeDisabled();
+	const canvas = form.locator('canvas');
+	await expect(canvas).toBeVisible({ timeout: 15000 });
+	await form.getByRole('application').click();
+	await expect(form.locator('.coordinate-pick-marker')).toHaveCount(1);
+	await next.click();
+	await form
+		.getByRole('button', { name: kind === 'information' ? /Titik informasi/ : /Titik perpindahan/ })
+		.click();
+}
+
 async function loginAsAdmin(page: Page): Promise<void> {
 	if (adminCookies) {
 		await page.context().addCookies(adminCookies);
@@ -471,11 +485,12 @@ test.describe('admin dashboard', () => {
 		await expect(edits).toHaveCount(1);
 		await edits.click();
 		await expect(page).toHaveURL(/\/admin\/scenes\/.+\/hotspots\?hotspot=/);
-		const editor = page.locator('details[open]');
-		await expect(editor.getByRole('button', { name: 'Simpan hotspot' })).toBeVisible();
+		const editor = page.locator('#hotspot-daftar > details[open]');
+		await expect(editor.getByRole('button', { name: 'Simpan perubahan' })).toBeVisible();
 		await expect(editor.locator('input:invalid')).toHaveCount(0);
-		await editor.locator('select[name=type]').selectOption('navigation');
-		const picker = editor.getByRole('combobox', { name: 'Scene tujuan' });
+		await editor.getByRole('button', { name: 'Ubah Jenis' }).click();
+		await editor.getByRole('button', { name: /Titik perpindahan/ }).click();
+		const picker = editor.getByRole('combobox', { name: 'Lokasi tujuan' });
 		await picker.fill('mandala');
 		await editor.getByRole('option', { name: 'Madya Mandala' }).click();
 		await expect(picker).toHaveValue('Madya Mandala');
@@ -490,8 +505,8 @@ test.describe('admin dashboard', () => {
 		await page.locator('a[href*="/scenes/"][href$="/hotspots"]').first().click();
 
 		const form = page.locator('#hotspot-baru');
-		await form.locator('select[name=type]').selectOption('navigation');
-		const picker = form.getByRole('combobox', { name: 'Scene tujuan' });
+		await startPoint(page, 'navigation');
+		const picker = form.getByRole('combobox', { name: 'Lokasi tujuan' });
 		const target = form.locator('input[name="targetSceneId"]');
 		await picker.click();
 		await expect(form.getByRole('option', { name: 'Jaba Pura' })).toHaveCount(0);
@@ -503,7 +518,7 @@ test.describe('admin dashboard', () => {
 		const previous = await target.inputValue();
 		expect(previous).not.toBe('');
 		await picker.fill('xyz12345');
-		await expect(form.getByRole('status')).toHaveText('Scene tidak ditemukan.');
+		await expect(form.getByRole('status')).toHaveText('Lokasi tidak ditemukan.');
 		await picker.press('Escape');
 		await expect(picker).toHaveValue('Utama Mandala');
 		await expect(target).toHaveValue(previous);
@@ -652,17 +667,22 @@ test.describe('admin dashboard', () => {
 
 		await page.getByRole('link', { name: 'Kelola hotspot' }).click();
 
-		await page.getByLabel('Label hotspot').fill('E2E Info');
-		await page.getByLabel('Judul informasi').fill('E2E Information');
-		await page.getByLabel('Deskripsi').fill('Informasi untuk pengujian otomatis.');
-		await page.getByLabel('Hotspot label').fill('E2E Info');
-		await page.getByLabel('Information title').fill('E2E Information');
-		await page.getByLabel('Description').fill('Information created by the automated test.');
-		await page.getByRole('button', { name: 'Tambah hotspot' }).click();
-
-		await expect(page.getByText('E2E Info').first()).toBeVisible();
-
-		await page.getByRole('link', { name: 'Kembali ke scene' }).click();
+		await startPoint(page, 'information');
+		const form = page.locator('#hotspot-baru');
+		await form.getByRole('button', { name: 'Periksa titik' }).click();
+		await expect(form.getByRole('alert')).toContainText('Isi nama');
+		await form.getByLabel('Nama titik di foto').fill('E2E Info');
+		await form.getByLabel('Nama objek').fill('E2E Information');
+		await form
+			.getByLabel('Keterangan', { exact: true })
+			.fill('Informasi untuk pengujian otomatis.');
+		await form.getByRole('button', { name: 'Periksa titik' }).click();
+		await form.getByRole('button', { name: 'Ubah Detail' }).click();
+		await expect(form.getByLabel('Nama objek')).toHaveValue('E2E Information');
+		await form.getByRole('button', { name: 'Periksa titik' }).click();
+		await form.getByRole('button', { name: 'Simpan titik' }).click();
+		await expect(page.locator('#hotspot-daftar summary')).toContainText('E2E Info');
+		await page.getByRole('link', { name: 'Kembali ke lokasi' }).click();
 		await page.getByRole('button', { name: 'Publikasikan' }).click();
 		await expect(page.getByRole('link', { name: 'Lihat di situs' })).toBeVisible();
 
@@ -771,28 +791,61 @@ test.describe('shared hotspot content', () => {
 	async function removePoint(page: Page, label: string): Promise<void> {
 		const item = page.locator('#hotspot-daftar details').filter({ hasText: label });
 		await item.locator('summary').click();
-		await item.getByRole('button', { name: 'Hapus hotspot' }).click();
+		await item.getByRole('button', { name: 'Hapus titik' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Hapus', exact: true }).click();
 		await expect(item).toHaveCount(0);
 	}
+
+	test('reviews a hotspot on a narrow screen and keeps the chosen position', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await loginAsAdmin(page);
+		await page.goto(source);
+		const form = page.locator('#hotspot-baru');
+		await form.getByText('Atur posisi secara manual').click();
+		await form.locator('[name=yaw]').fill('35');
+		await form.getByText('Gunakan posisi ini').click();
+		await form.getByRole('button', { name: 'Lanjutkan' }).click();
+		await form.getByRole('button', { name: /Titik perpindahan/ }).click();
+		await form.getByRole('button', { name: 'Periksa titik' }).click();
+		await expect(form.getByRole('alert')).toContainText('Pilih lokasi tujuan');
+		await form.getByRole('combobox', { name: 'Lokasi tujuan' }).click();
+		const target = form.getByRole('option', { name: 'Madya Mandala' });
+		await expect(target.locator('img')).toBeVisible();
+		await target.click();
+		await form.getByRole('button', { name: 'Periksa titik' }).click();
+		await expect(form.getByText('Menuju Madya Mandala', { exact: true })).toBeVisible();
+		await expect(form.locator('[name=yaw]')).toHaveValue('35');
+		await form.getByLabel('Tampilkan kepada pengunjung').uncheck();
+		await expect(form.locator('[name=isActive]')).toHaveCount(0);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			390
+		);
+		await form.getByRole('button', { name: 'Ubah Posisi' }).click();
+		await expect(form.locator('.coordinate-pick-marker')).toHaveCount(1);
+	});
 
 	test('shares information across two scenes and keeps independent labels', async ({ page }) => {
 		await loginAsAdmin(page);
 		const title = 'Bale Gong ' + Date.now();
 		const form = page.locator('#hotspot-baru');
 		await page.goto(source);
+		await startPoint(page, 'information');
+		await form.getByText('Pengaturan lanjutan', { exact: true }).click();
 		for (const name of ['labelId', 'titleId', 'bodyId', 'labelEn', 'titleEn', 'bodyEn']) {
 			await form
 				.locator('[name="' + name + '"]')
 				.fill(name === 'labelId' ? title + ' kiri' : title);
 		}
-		await form.getByRole('button', { name: 'Tambah hotspot' }).click();
+		await form.getByRole('button', { name: 'Periksa titik' }).click();
+		await form.getByRole('button', { name: 'Simpan titik' }).click();
 		await expect(page.locator('summary').filter({ hasText: title + ' kiri' })).toBeVisible();
 		await page.goto(destination);
+		await startPoint(page, 'information');
 		await form.getByRole('combobox', { name: 'Sumber informasi' }).fill(title);
 		await form.getByRole('option', { name: new RegExp(title) }).click();
 		await form.locator('[name=labelId]').fill(title + ' depan');
-		await form.getByRole('button', { name: 'Tambah hotspot' }).click();
+		await form.getByRole('button', { name: 'Periksa titik' }).click();
+		await form.getByRole('button', { name: 'Simpan titik' }).click();
 		await expect(page.locator('summary').filter({ hasText: title + ' depan' })).toBeVisible();
 		await page.goto('/admin/information');
 		const point = page.locator('details').filter({ hasText: title });
@@ -839,7 +892,8 @@ test.describe('shared hotspot content', () => {
 		const form = page.locator('#hotspot-baru');
 		const label = 'Rute uji ' + Date.now();
 		await page.goto(source);
-		await form.locator('select[name=type]').selectOption('navigation');
+		await startPoint(page, 'navigation');
+		await form.getByText('Gunakan titik perpindahan yang sudah ada').click();
 		await form
 			.getByRole('combobox', { name: 'Salin dari hotspot navigasi' })
 			.fill('Menuju Utama Mandala');
@@ -847,9 +901,12 @@ test.describe('shared hotspot content', () => {
 			.getByRole('option', { name: /Menuju Utama Mandala/ })
 			.first()
 			.click();
-		await expect(form.getByRole('combobox', { name: 'Scene tujuan' })).toHaveValue('Utama Mandala');
+		await expect(form.getByRole('combobox', { name: 'Lokasi tujuan' })).toHaveValue(
+			'Utama Mandala'
+		);
 		await expect(form.locator('[name=labelId]')).toHaveValue('Menuju Utama Mandala');
 		await form.locator('[name=labelId]').fill(label);
+		await form.getByText('Pengaturan lanjutan', { exact: true }).click();
 		await form.locator('[name=customArrival]').check();
 		await form.getByRole('button', { name: /Pilih arah saat tiba/ }).click();
 		await expect(form.locator('canvas')).toBeVisible({ timeout: 15000 });
@@ -858,6 +915,7 @@ test.describe('shared hotspot content', () => {
 		await form.locator('[name=createReturn]').check();
 		await form.locator('[name=returnYaw]').fill('75');
 		await form.locator('[name=returnPitch]').fill('-10');
+		await form.getByRole('button', { name: 'Periksa titik' }).click();
 		const payload = await form.locator('form').evaluate((element) => {
 			if (!(element instanceof HTMLFormElement)) throw new Error('Missing hotspot form');
 			return Object.fromEntries(
@@ -875,7 +933,7 @@ test.describe('shared hotspot content', () => {
 			form: { ...payload, hotspotId: crypto.randomUUID() }
 		});
 		expect(missing.status()).toBe(404);
-		await form.getByRole('button', { name: 'Tambah hotspot' }).click();
+		await form.getByRole('button', { name: 'Simpan titik' }).click();
 		await expect(page.locator('summary').filter({ hasText: label })).toBeVisible();
 		const duplicate = await page.request.post(source + '?/create', { headers, form: payload });
 		expect(duplicate.status()).toBe(409);

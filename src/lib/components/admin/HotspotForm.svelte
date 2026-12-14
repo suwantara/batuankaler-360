@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { hotspotFormSchema, emptyHotspotFormValues } from '#lib/schemas/scene.ts';
 	import { resolve } from '$app/paths';
 	import DestinationCoordinates from './DestinationCoordinates.svelte';
 	import SceneTargetPicker from './SceneTargetPicker.svelte';
@@ -16,6 +18,7 @@
 
 	let {
 		values,
+		locationName,
 		scenes,
 		points,
 		references,
@@ -28,6 +31,7 @@
 		panorama
 	}: {
 		values: HotspotFormValues;
+		locationName: string;
 		points: Array<{
 			id: string;
 			translations: Array<{ locale: Locale; title: string; description: string }>;
@@ -42,7 +46,7 @@
 		sourcePublished: boolean;
 		scenes: Array<{
 			id: string;
-			panorama: { src: string; width: number } | null;
+			panorama: { src: string; width: number; thumbnail: string } | null;
 			translations: Array<{ locale: Locale; title: string }>;
 		}>;
 		errors?: Record<string, string>;
@@ -56,25 +60,28 @@
 	// Local editable copy of server values; reset when a form action returns new values.
 	// svelte-ignore state_referenced_locally
 	let form = $state<HotspotFormValues>({ ...values });
-	let pickerOpen = $state(false);
+	const steps = ['Posisi', 'Jenis', 'Detail', 'Periksa'];
+	// svelte-ignore state_referenced_locally
+	let step = $state(hotspotId ? 4 : 1);
+	let placed = $state(false);
+	let hint = $state('');
+	let heading: HTMLHeadingElement;
+	let manualRevision = $state(0);
+	let drafts: Partial<Record<HotspotFormValues['type'], HotspotFormValues>> = {};
 
 	const valuesSignature = $derived(JSON.stringify(values));
 	let lastValuesSignature: string | undefined;
-	let initialized = false;
 
 	$effect(() => {
 		const signature = valuesSignature;
-
-		if (!initialized) {
-			initialized = true;
-			lastValuesSignature = signature;
-			return;
-		}
 
 		if (signature === lastValuesSignature) return;
 
 		lastValuesSignature = signature;
 		form = { ...values };
+		placed = !!hotspotId || Object.keys(errors).length > 0;
+		step = Object.keys(errors).length ? 3 : hotspotId ? 4 : 1;
+		drafts = {};
 	});
 
 	const previewScene = $derived(
@@ -84,8 +91,8 @@
 					slug: 'preview',
 					panorama: { src: panorama.src, thumbnail: '', width: panorama.width },
 					initialView: {
-						yaw: degreesToRadians(parseCoordinate(form.yaw)),
-						pitch: degreesToRadians(parseCoordinate(form.pitch)),
+						yaw: degreesToRadians(parseCoordinate(form.yaw ?? '')),
+						pitch: degreesToRadians(parseCoordinate(form.pitch ?? '')),
 						fov: Math.PI / 2
 					},
 					translations: {
@@ -98,14 +105,16 @@
 	);
 
 	function handleCoordinatePick(coords: { yaw: number; pitch: number }): void {
-		form.yaw = formatDegrees(radiansToDegrees(coords.yaw));
-		form.pitch = formatDegrees(radiansToDegrees(coords.pitch));
+		placed = true;
+		hint = '';
+		form.yaw = formatDegrees(radiansToDegrees(coords.yaw), 2);
+		form.pitch = formatDegrees(radiansToDegrees(coords.pitch), 2);
 	}
 
 	const fieldLabels: Record<string, string> = {
 		form: 'Form',
-		type: 'Tipe hotspot',
-		targetSceneId: 'Scene tujuan',
+		type: 'Jenis titik',
+		targetSceneId: 'Lokasi tujuan',
 		informationPointId: 'Bank Informasi',
 		createReturn: 'Jalur kembali',
 		customArrival: 'Arah saat tiba',
@@ -116,18 +125,19 @@
 		yaw: 'Yaw',
 		pitch: 'Pitch',
 		sortOrder: 'Urutan',
-		labelId: 'Label ID',
-		titleId: 'Judul ID',
-		bodyId: 'Deskripsi ID',
-		labelEn: 'Label EN',
-		titleEn: 'Judul EN',
-		bodyEn: 'Deskripsi EN',
+		labelId: 'Nama titik di foto',
+		titleId: 'Nama objek',
+		bodyId: 'Keterangan',
+		labelEn: 'Nama titik bahasa Inggris',
+		titleEn: 'Judul bahasa Inggris',
+		bodyEn: 'Keterangan bahasa Inggris',
 		externalUrl: 'URL eksternal'
 	};
 
 	const targets = $derived(
 		scenes.map((scene) => ({
 			id: scene.id,
+			thumbnail: scene.panorama?.thumbnail,
 			label: scene.translations.find((item) => item.locale === 'id')?.title ?? scene.id
 		}))
 	);
@@ -185,7 +195,10 @@
 
 	function selectPoint(id: string): void {
 		const point = points.find((item) => item.id === id);
-		if (!point) return;
+		if (!point) {
+			form.labelId = form.titleId = form.bodyId = form.labelEn = form.titleEn = form.bodyEn = '';
+			return;
+		}
 		const local = point.translations.find((t) => t.locale === 'id');
 		const english = point.translations.find((t) => t.locale === 'en');
 		form.titleId = local?.title ?? '';
@@ -195,175 +208,319 @@
 		form.labelId = form.titleId;
 		form.labelEn = form.titleEn;
 	}
+
+	const kind = $derived(
+		form.type === 'navigation'
+			? 'Titik perpindahan'
+			: form.type === 'external'
+				? 'Tautan'
+				: 'Titik informasi'
+	);
+	const destination = $derived(targets.find((t) => t.id === form.targetSceneId));
+	const validPosition = $derived(placed && validAngle(form.yaw, 180) && validAngle(form.pitch, 90));
+	function validAngle(value: string | number | undefined, limit: number): boolean {
+		return value !== '' && Number.isFinite(Number(value)) && Math.abs(Number(value)) <= limit;
+	}
+	function changePosition(): void {
+		placed = true;
+		manualRevision++;
+	}
+	async function go(next: number): Promise<void> {
+		hint = '';
+		step = next;
+		await tick();
+		heading?.focus({ preventScroll: true });
+		heading?.scrollIntoView({ block: 'nearest' });
+	}
+	function chooseType(type: HotspotFormValues['type']): void {
+		if (form.type !== type) {
+			drafts[form.type] = { ...form };
+			const { yaw, pitch, sortOrder, isActive } = form;
+			form = { ...(drafts[type] ?? emptyHotspotFormValues), type, yaw, pitch, sortOrder, isActive };
+			referenceId = '';
+		}
+		void go(3);
+	}
+	function chooseTarget(id: string): void {
+		resetDirection();
+		referenceId = '';
+		const scene = scenes.find((item) => item.id === id);
+		const local = scene?.translations.find((t) => t.locale === 'id')?.title ?? '';
+		const en = scene?.translations.find((t) => t.locale === 'en')?.title ?? local;
+		form.titleId = local;
+		form.titleEn = en;
+		form.bodyId = form.labelId = local ? ('Menuju ' + local).slice(0, 200) : '';
+		form.bodyEn = form.labelEn = en ? ('To ' + en).slice(0, 200) : '';
+	}
+	const fields = $derived.by(() => {
+		const {
+			customArrival,
+			createReturn,
+			isActive,
+			arrivalYaw,
+			arrivalPitch,
+			returnYaw,
+			returnPitch,
+			...rest
+		} = form;
+		return {
+			...rest,
+			sceneId,
+			labelId: form.labelId.trim() || form.titleId,
+			titleEn: form.titleEn.trim() || form.titleId,
+			bodyEn: form.bodyEn.trim() || form.bodyId,
+			labelEn: form.labelEn.trim() || form.titleEn.trim() || form.labelId.trim() || form.titleId,
+			...(isActive ? { isActive: 'on' } : {}),
+			...(customArrival ? { customArrival: 'on', arrivalYaw, arrivalPitch } : {}),
+			...(createReturn ? { createReturn: 'on', returnYaw, returnPitch } : {})
+		};
+	});
+	function review(): void {
+		if (form.type === 'navigation' && !target) {
+			hint = 'Pilih lokasi tujuan terlebih dahulu.';
+			return;
+		}
+		if (!validPosition) {
+			void go(1);
+			return;
+		}
+		if (!form.titleId.trim() || !form.bodyId.trim()) {
+			hint = 'Isi nama dan keterangan objek terlebih dahulu.';
+			return;
+		}
+		const checked = hotspotFormSchema.safeParse(fields);
+		if (!checked.success) {
+			const key = String(checked.error.issues[0].path[0]);
+			hint = 'Periksa ' + (fieldLabels[key] ?? key) + ' di pengaturan lanjutan.';
+			return;
+		}
+		void go(4);
+	}
 </script>
 
-<form method="POST" {action} class="flex flex-col gap-5">
-	<input type="hidden" name="sceneId" value={sceneId} />
-	{#if hotspotId}
-		<input type="hidden" name="hotspotId" value={hotspotId} />
-	{/if}
-
-	{#if Object.keys(errors).length > 0}
+<form
+	method="POST"
+	{action}
+	class="flex flex-col gap-5"
+	onsubmit={(event) => {
+		if (step !== 4) event.preventDefault();
+	}}
+>
+	<ol aria-label="Langkah pengisian" class="grid grid-cols-4 gap-2">
+		{#each steps as label, i (label)}
+			<li
+				aria-current={step === i + 1 ? 'step' : undefined}
+				class="border-t-[3px] pt-2 text-xs sm:text-sm {step >= i + 1
+					? 'border-gold-dark font-semibold text-heading'
+					: 'border-line/15 text-muted'}"
+			>
+				<span class="mr-1">{i + 1}</span>{label}
+			</li>
+		{/each}
+	</ol>
+	{#if Object.keys(errors).length}
 		<div class="alert alert--error" role="alert">
-			<ul class="list-inside list-disc space-y-1">
-				{#each Object.entries(errors) as [key, message] (key)}
-					<li>{fieldLabels[key] ?? key}: {message}</li>
-				{/each}
-			</ul>
+			{#each Object.entries(errors) as [key, message] (key)}<p>
+					{fieldLabels[key] ?? key}: {message}
+				</p>{/each}
 		</div>
 	{/if}
-
-	<section class="surface p-5 sm:p-6">
-		<div class="flex items-baseline gap-3 border-b border-charcoal/10 pb-4">
-			<span class="font-display text-lg leading-none text-gold-dark">01</span>
-			<h3 class="title-sm text-heading">Posisi &amp; tujuan</h3>
-		</div>
-
-		<div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-			<label class="block">
-				<span class="field-label">Tipe</span>
-				<select
-					name="type"
-					class="field-input"
-					bind:value={form.type}
-					onchange={() => {
-						referenceId = '';
-						form.informationPointId = '';
-						form.targetSceneId = '';
-						resetDirection();
-					}}
+	<h3 tabindex="-1" bind:this={heading} class="title-sm scroll-mt-32 text-heading outline-none">
+		{step === 1
+			? 'Di mana titik ini akan diletakkan?'
+			: step === 2
+				? 'Apa yang ingin Anda tambahkan?'
+				: step === 3
+					? form.type === 'navigation'
+						? 'Ke mana pengunjung akan berpindah?'
+						: 'Apa yang ingin ditampilkan?'
+					: 'Periksa sebelum menyimpan'}
+	</h3>
+	{#if step === 1}
+		{#if previewScene}
+			<p class="text-sm text-muted">
+				Geser foto {locationName} untuk melihat sekeliling. Ketuk objek atau jalan yang ingin diberi tanda.
+			</p>
+			{#key manualRevision}
+				<PanoramaViewer
+					scenes={[previewScene]}
+					sceneId={previewScene.id}
+					lang="id"
+					pickMode
+					compact
+					showInitialMarker={validPosition}
+					onCoordinatePick={handleCoordinatePick}
+				/>
+			{/key}
+		{:else}
+			<p class="alert alert--warning">
+				Foto 360° belum tersedia. Tambahkan foto di halaman lokasi atau isi posisi secara manual.
+			</p>
+		{/if}
+		<div class="flex flex-wrap items-start justify-between gap-3">
+			<p role="status" class="flex items-center gap-2 text-sm font-medium text-heading">
+				<Icon name={validPosition ? 'check' : 'map-pin'} />{validPosition
+					? 'Posisi dipilih. Ketuk lagi untuk memindahkan tanda.'
+					: 'Pilih posisi untuk melanjutkan.'}
+			</p>
+			<details class="text-sm text-muted">
+				<summary class="cursor-pointer">Atur posisi secara manual</summary>
+				<div class="mt-2 grid grid-cols-2 gap-3">
+					<label
+						>Yaw (°)<input
+							name="yaw"
+							class="field-input"
+							type="number"
+							min="-180"
+							max="180"
+							step="any"
+							bind:value={form.yaw}
+							onchange={changePosition}
+						/></label
+					>
+					<label
+						>Pitch (°)<input
+							name="pitch"
+							class="field-input"
+							type="number"
+							min="-90"
+							max="90"
+							step="any"
+							bind:value={form.pitch}
+							onchange={changePosition}
+						/></label
+					>
+				</div>
+				<button class="btn btn--outline btn--sm mt-2" type="button" onclick={changePosition}
+					>Gunakan posisi ini</button
 				>
-					<option value="navigation">Navigasi</option>
-					<option value="information">Informasi</option>
-				</select>
-			</label>
-
-			{#if form.type === 'navigation'}
-				<SceneTargetPicker
-					options={navOptions}
-					label="Salin dari hotspot navigasi"
-					placeholder="Cari label atau scene…"
-					name="referenceId"
-					emptyLabel="Tanpa salinan"
-					bind:value={referenceId}
-					onchoose={selectReference}
-				/>
-				<SceneTargetPicker
-					options={targets}
-					bind:value={form.targetSceneId}
-					onchoose={() => {
-						referenceId = '';
-						resetDirection();
-					}}
-				/>
-			{/if}
-			<label class="block">
-				<span class="field-label">Urutan</span>
-				<input
-					type="number"
-					name="sortOrder"
-					bind:value={form.sortOrder}
-					min="0"
-					step="1"
-					class="field-input"
-				/>
-			</label>
-
-			<label class="block">
-				<span class="field-label">Yaw (derajat)</span>
-				<input
-					type="number"
-					name="yaw"
-					bind:value={form.yaw}
-					min="-180"
-					max="180"
-					step="any"
-					class="field-input"
-				/>
-			</label>
-
-			<label class="block">
-				<span class="field-label">Pitch (derajat)</span>
-				<input
-					type="number"
-					name="pitch"
-					bind:value={form.pitch}
-					min="-90"
-					max="90"
-					step="any"
-					class="field-input"
-				/>
-			</label>
-
-			<label class="mt-7 flex items-center gap-2.5 text-sm font-medium text-heading">
-				<span class="relative h-5 w-5 shrink-0">
-					<input
-						type="checkbox"
-						name="isActive"
-						bind:checked={form.isActive}
-						class="peer h-full w-full appearance-none rounded-xs border-2 border-heading/70 checked:border-heading checked:bg-heading forced-colors:appearance-auto"
-					/>
-					<Icon
-						name="check"
-						strokeWidth={3}
-						class="pointer-events-none absolute inset-0 hidden h-full w-full text-paper peer-checked:block forced-colors:hidden!"
-					/>
-				</span>
-				Aktif
-			</label>
+			</details>
 		</div>
-
-		<div class="mt-5 border-t border-charcoal/10 pt-4">
-			<div class="flex flex-wrap items-start justify-between gap-3">
-				<div>
-					<p class="field-label">Pilih dari panorama</p>
-					<p class="field-help mt-1">
-						Klik titik pada panorama untuk mengisi yaw/pitch. Geser panorama untuk mencari objek.
+	{:else if step === 2}
+		<div class="grid gap-4 sm:grid-cols-2">
+			{#each ['information', 'navigation'] as item (item)}
+				{@const info = item === 'information'}
+				<button
+					type="button"
+					class="surface flex flex-col items-start gap-2 p-5 text-left text-heading hover:border-gold-dark hover:bg-gold/10"
+					onclick={() => chooseType(info ? 'information' : 'navigation')}
+				>
+					<span class="mb-2 rounded-full bg-heading p-3 text-paper"
+						><Icon name={info ? 'info' : 'arrow-right'} /></span
+					>
+					<strong>{info ? 'Titik informasi' : 'Titik perpindahan'}</strong>
+					<span class="text-sm leading-relaxed text-muted"
+						>{info
+							? 'Jelaskan bangunan atau objek, misalnya Bale Gong.'
+							: 'Ajak pengunjung ke lokasi lain, misalnya halaman depan.'}</span
+					>
+				</button>
+			{/each}
+		</div>
+	{:else if step === 3}
+		{#if form.type === 'information'}
+			<SceneTargetPicker
+				options={pointOptions}
+				label="Sumber informasi"
+				name="informationPointId"
+				placeholder="Cari di Bank Informasi…"
+				emptyLabel="Buat informasi baru"
+				bind:value={form.informationPointId}
+				onchoose={selectPoint}
+			/>
+			{#if shared}
+				<div class="rounded-md bg-heading/5 p-4 text-sm text-heading">
+					<strong class="wrap-anywhere">{form.titleId}</strong>
+					<p class="mt-2 wrap-anywhere whitespace-pre-line">{form.bodyId}</p>
+					<p class="mt-3 text-muted">
+						Isi ini dipakai bersama. <a
+							class="underline"
+							href={resolve('admin/information')}
+							target="_blank"
+							rel="noreferrer">Ubah di Bank Informasi</a
+						>
 					</p>
 				</div>
 				<button
+					class="btn btn--outline btn--sm w-fit"
 					type="button"
-					class="btn btn--outline btn--sm"
-					onclick={() => (pickerOpen = !pickerOpen)}
+					onclick={() => {
+						form.informationPointId = '';
+						selectPoint('');
+					}}>Buat informasi baru</button
 				>
-					<Icon name="map-pin" class="h-3.5 w-3.5" />
-					{pickerOpen ? 'Tutup pemilih' : 'Buka pemilih'}
-				</button>
-			</div>
-
-			{#if pickerOpen}
-				<div class="mt-4">
-					{#if previewScene}
-						{#key previewScene.id}
-							<PanoramaViewer
-								scenes={[previewScene]}
-								sceneId={previewScene.id}
-								lang="id"
-								pickMode
-								compact
-								onCoordinatePick={handleCoordinatePick}
-							/>
-						{/key}
-						<p class="field-help mt-2">
-							Marker emas menunjukkan koordinat terpilih. Nilai yaw/pitch di atas diperbarui
-							otomatis.
-						</p>
-					{:else}
-						<p class="alert alert--warning">
-							Scene belum memiliki aset panorama. Hubungkan aset panorama terlebih dahulu di halaman
-							edit scene.
-						</p>
-					{/if}
+			{:else}
+				<div class="flex flex-col gap-4 border-t border-line/15 pt-4">
+					<p class="text-sm text-muted">
+						Atau tulis informasi baru. Setelah disimpan, informasi ini bisa dipakai di lokasi lain.
+					</p>
+					<label
+						><span class="field-label">Nama objek</span><input
+							name="titleId"
+							class="field-input"
+							maxlength="200"
+							bind:value={form.titleId}
+							placeholder="Contoh: Bale Gong"
+						/></label
+					>
+					<label
+						><span class="field-label">Keterangan</span><textarea
+							class="field-input"
+							name="bodyId"
+							rows="4"
+							maxlength="5000"
+							bind:value={form.bodyId}></textarea></label
+					>
 				</div>
 			{/if}
-		</div>
-
-		{#if form.type === 'navigation'}
-			<p class="field-help">
-				Salinan mengambil tujuan dan teks. Posisi dan perubahan berikutnya berlaku hanya untuk titik
-				ini.
-			</p>
-			{#if target}
+		{:else if form.type === 'navigation'}
+			<SceneTargetPicker
+				label="Lokasi tujuan"
+				options={targets}
+				bind:value={form.targetSceneId}
+				onchoose={chooseTarget}
+			/>
+			{#if target?.panorama}
+				<div class="flex items-center gap-3 rounded-md bg-heading/5 p-3">
+					<img
+						src={target.panorama.thumbnail}
+						alt=""
+						class="h-16 w-28 rounded-xs object-cover"
+					/><strong class="min-w-0 wrap-anywhere text-heading">{destination?.label}</strong>
+				</div>
+			{/if}
+			<details>
+				<summary class="cursor-pointer text-sm text-heading"
+					>Gunakan titik perpindahan yang sudah ada</summary
+				>
+				<div class="mt-3">
+					<SceneTargetPicker
+						options={navOptions}
+						label="Salin dari hotspot navigasi"
+						placeholder="Cari nama titik…"
+						name="referenceId"
+						emptyLabel="Tanpa salinan"
+						bind:value={referenceId}
+						onchoose={selectReference}
+					/>
+				</div>
+				<p class="field-help">Tujuan dan teks disalin. Posisi di foto ini tetap sama.</p>
+			</details>
+		{/if}
+		{#if form.type !== 'navigation' || target}
+			<label
+				><span class="field-label">Nama titik di foto</span><input
+					class="field-input"
+					name="labelId"
+					maxlength="200"
+					bind:value={form.labelId}
+					placeholder={form.titleId || 'Mengikuti nama objek'}
+				/></label
+			>
+		{/if}
+		<details class="border-t border-line/15 pt-4" open={!!Object.keys(errors).length}>
+			<summary class="cursor-pointer font-medium text-heading">Pengaturan lanjutan</summary>
+			{#if form.type === 'navigation' && target}
 				<div class="mt-5 border-t border-charcoal/10 pt-4">
 					<label class="flex items-center gap-2 text-sm text-heading"
 						><input type="checkbox" name="customArrival" bind:checked={form.customArrival} /> Atur arah
@@ -385,12 +542,12 @@
 							name="createReturn"
 							disabled={!sourcePublished}
 							bind:checked={form.createReturn}
-						/> Buat hotspot kembali</label
+						/> Buat jalan kembali</label
 					>
 					<p class="field-help">
 						{sourcePublished
-							? 'Titik kembali dapat diedit secara terpisah di scene tujuan.'
-							: 'Tayangkan scene asal untuk mengaktifkan jalur kembali.'}
+							? 'Titik kembali dapat diedit secara terpisah di lokasi tujuan.'
+							: 'Tayangkan lokasi asal untuk mengaktifkan jalur kembali.'}
 					</p>
 					{#if form.createReturn && sourcePublished}
 						<DestinationCoordinates
@@ -402,124 +559,130 @@
 					{/if}
 				</div>
 			{/if}
-		{/if}
-	</section>
-
-	<section class="surface p-5 sm:p-6">
-		<div class="flex items-baseline gap-3 border-b border-charcoal/10 pb-4">
-			<span class="font-display text-lg leading-none text-gold-dark">02</span>
-			<h3 class="title-sm text-heading">Konten hotspot</h3>
-		</div>
-
-		{#if form.type === 'information'}
-			<div class="mt-4">
-				<SceneTargetPicker
-					options={pointOptions}
-					label="Sumber informasi"
-					placeholder="Buat baru atau cari informasi…"
-					name="informationPointId"
-					emptyLabel="Buat informasi baru"
-					bind:value={form.informationPointId}
-					onchoose={selectPoint}
-				/>
-				<p class="field-help">
-					{shared
-						? 'Judul dan deskripsi mengikuti Bank Informasi. Label dapat disesuaikan untuk titik ini.'
-						: 'Judul dan deskripsi baru akan disimpan di Bank Informasi.'}
-					<a class="underline" href={resolve('admin/information')}>Kelola Bank Informasi</a>
-				</p>
-			</div>
-		{/if}
-		<div class="mt-5 grid gap-8 lg:grid-cols-2 lg:gap-10">
-			<div>
-				<h4 class="meta text-gold-dark">Bahasa Indonesia</h4>
-				<label class="mt-4 block">
-					<span class="field-label">Label hotspot</span>
-					<input
-						type="text"
-						name="labelId"
-						bind:value={form.labelId}
-						required
+			<div class="mt-4 grid gap-4 sm:grid-cols-2">
+				<label
+					><span class="field-label">Urutan</span><input
+						type="number"
+						name="sortOrder"
 						class="field-input"
-						placeholder="Menuju Madya Mandala"
-					/>
-				</label>
-				<label class="mt-4 block">
-					<span class="field-label">Judul informasi</span>
-					<input
-						type="text"
-						name="titleId"
-						readonly={shared}
-						bind:value={form.titleId}
-						required
+						min="0"
+						max="10000"
+						bind:value={form.sortOrder}
+					/></label
+				>
+				<label
+					><span class="field-label">URL eksternal (opsional)</span><input
+						type="url"
+						name="externalUrl"
 						class="field-input"
-					/>
-				</label>
-				<label class="mt-4 block">
-					<span class="field-label">Deskripsi</span>
-					<textarea
-						name="bodyId"
-						readonly={shared}
-						rows="4"
-						required
+						bind:value={form.externalUrl}
+					/></label
+				>
+				<label
+					><span class="field-label">Nama titik bahasa Inggris</span><input
 						class="field-input"
-						bind:value={form.bodyId}></textarea>
-				</label>
-			</div>
-
-			<div class="border-t border-charcoal/10 pt-8 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-10">
-				<h4 class="meta text-gold-dark">English</h4>
-				<label class="mt-4 block">
-					<span class="field-label">Hotspot label</span>
-					<input
-						type="text"
 						name="labelEn"
+						maxlength="200"
 						bind:value={form.labelEn}
-						required
-						class="field-input"
-						placeholder="To Madya Mandala"
-					/>
-				</label>
-				<label class="mt-4 block">
-					<span class="field-label">Information title</span>
-					<input
-						type="text"
-						name="titleEn"
-						readonly={shared}
-						bind:value={form.titleEn}
-						required
-						class="field-input"
-					/>
-				</label>
-				<label class="mt-4 block">
-					<span class="field-label">Description</span>
-					<textarea
-						name="bodyEn"
-						readonly={shared}
-						rows="4"
-						required
-						class="field-input"
-						bind:value={form.bodyEn}></textarea>
-				</label>
+					/></label
+				>
+				{#if !shared}
+					<label
+						><span class="field-label">Judul bahasa Inggris</span><input
+							class="field-input"
+							name="titleEn"
+							maxlength="200"
+							bind:value={form.titleEn}
+						/></label
+					>
+					<label class="sm:col-span-2"
+						><span class="field-label">Keterangan bahasa Inggris</span><textarea
+							class="field-input"
+							rows="3"
+							name="bodyEn"
+							maxlength="5000"
+							bind:value={form.bodyEn}></textarea></label
+					>
+				{/if}
 			</div>
+		</details>
+	{:else}
+		{#each Object.entries(fields) as [name, value] (name)}<input
+				type="hidden"
+				{name}
+				{value}
+			/>{/each}
+		{#if hotspotId}<input type="hidden" name="hotspotId" value={hotspotId} />{/if}
+		<div class="divide-y divide-line/15 rounded-md border border-line/15 px-4 text-sm">
+			{#each [['Posisi', locationName], ['Jenis', kind], ['Detail', fields.labelId]] as row, i (row[0])}
+				<div class="flex items-center justify-between gap-3 py-3">
+					<div class="min-w-0">
+						<span class="text-muted">{row[0]}</span>
+						<p class="font-semibold wrap-anywhere text-heading">{row[1]}</p>
+					</div>
+					<button
+						type="button"
+						class="py-2 font-semibold text-gold-dark underline"
+						aria-label="Ubah {row[0]}"
+						onclick={() => go(i + 1)}>Ubah</button
+					>
+				</div>
+			{/each}
 		</div>
-
-		<label class="mt-6 block border-t border-charcoal/10 pt-5">
-			<span class="field-label">URL eksternal (opsional)</span>
-			<input
-				type="url"
-				name="externalUrl"
-				bind:value={form.externalUrl}
-				class="field-input"
-				placeholder="https://..."
-			/>
+		{#if form.type === 'navigation'}
+			<p class="text-sm text-heading">
+				Lokasi tujuan: {destination?.label ?? 'Belum dipilih'}{form.createReturn
+					? ' · Buat jalan kembali'
+					: ''}{form.customArrival ? ' · Arah tiba khusus' : ''}
+			</p>
+		{:else}
+			<div class="text-sm text-heading">
+				<strong class="wrap-anywhere">{form.titleId}</strong>
+				<p class="mt-1 wrap-anywhere whitespace-pre-line">{form.bodyId}</p>
+			</div>
+			{#if !form.titleEn.trim() || !form.bodyEn.trim()}<p class="field-help">
+					Terjemahan yang kosong akan memakai teks Indonesia. Anda dapat menambahkannya di
+					Pengaturan lanjutan.
+				</p>{/if}
+		{/if}
+		<label class="flex items-center gap-2.5 text-sm font-medium text-heading">
+			<span class="relative h-5 w-5 shrink-0">
+				<input
+					type="checkbox"
+					bind:checked={form.isActive}
+					class="peer h-full w-full appearance-none rounded-xs border-2 border-heading/70 checked:border-heading checked:bg-heading forced-colors:appearance-auto"
+				/>
+				<Icon
+					name="check"
+					strokeWidth={3}
+					class="pointer-events-none absolute inset-0 hidden h-full w-full text-paper peer-checked:block forced-colors:hidden!"
+				/>
+			</span>
+			Tampilkan kepada pengunjung
 		</label>
-	</section>
-
-	<div>
-		<button type="submit" class="btn btn--primary">
-			{submitLabel}
-			<Icon name="check" class="h-4 w-4" />
-		</button>
+	{/if}
+	{#if hint}<p class="alert alert--warning" role="alert">{hint}</p>{/if}
+	<div class="flex flex-wrap items-center justify-between gap-3 border-t border-line/15 pt-4">
+		{#if step > 1}
+			<button type="button" class="btn btn--outline btn--sm" onclick={() => go(step - 1)}
+				><Icon name="arrow-left" class="h-4 w-4" />Kembali</button
+			>
+		{/if}
+		{#if step === 1}
+			<button
+				type="button"
+				class="btn btn--primary ml-auto"
+				disabled={!validPosition}
+				onclick={() => go(2)}>Lanjutkan <Icon name="arrow-right" class="h-4 w-4" /></button
+			>
+		{:else if step === 3}
+			<button type="button" class="btn btn--primary" onclick={review}
+				>Periksa titik <Icon name="arrow-right" class="h-4 w-4" /></button
+			>
+		{:else if step === 4}
+			<button type="submit" class="btn btn--primary"
+				>{submitLabel} <Icon name="check" class="h-4 w-4" /></button
+			>
+		{/if}
 	</div>
 </form>

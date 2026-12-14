@@ -127,7 +127,11 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			id: item.id,
 			translations: item.translations,
 			panorama: item.panoramaAsset
-				? { src: item.panoramaAsset.originalPath, width: item.panoramaAsset.width }
+				? {
+						src: item.panoramaAsset.originalPath,
+						thumbnail: item.panoramaAsset.thumbnailPath,
+						width: item.panoramaAsset.width
+					}
 				: null
 		})),
 		selectedHotspotId: selected.success ? selected.data : null

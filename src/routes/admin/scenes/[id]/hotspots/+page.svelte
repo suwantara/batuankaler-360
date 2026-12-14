@@ -47,6 +47,12 @@
 	);
 	const createErrors = $derived(form?.hotspotId === null ? (form?.errors ?? {}) : {});
 	const openHotspotId = $derived(form ? form.hotspotId : data.selectedHotspotId);
+	$effect(() => {
+		if (openHotspotId) {
+			const selected = document.getElementById('titik-' + openHotspotId);
+			selected?.scrollIntoView({ block: 'start' });
+		}
+	});
 	const panorama = $derived(
 		data.scene.panoramaAsset
 			? { src: data.scene.panoramaAsset.originalPath, width: data.scene.panoramaAsset.width }
@@ -69,29 +75,29 @@
 <div class="flex flex-col gap-6">
 	<header class="flex flex-col gap-4">
 		<nav class="flex flex-wrap items-center gap-2 text-xs text-muted" aria-label="Breadcrumb">
-			<a href={resolve('admin/scenes')} class="transition-colors hover:text-heading">Scene</a>
+			<a href={resolve('admin/scenes')} class="transition-colors hover:text-heading">Lokasi</a>
 			<Icon name="chevron-right" class="h-3 w-3" />
 			<a
 				href={resolve(`admin/scenes/${data.scene.id}`)}
 				class="transition-colors hover:text-heading">{sceneTitle(data.scene)}</a
 			>
 			<Icon name="chevron-right" class="h-3 w-3" />
-			<span class="text-heading/75">Hotspot</span>
+			<span class="text-heading/75">Titik interaktif</span>
 		</nav>
 
 		<div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
 			<div>
 				<p class="eyebrow">Interaksi panorama</p>
-				<h1 class="display-lg mt-4 text-heading">Hotspot</h1>
+				<h1 class="display-lg mt-4 text-heading">Titik interaktif</h1>
 				<p class="mt-2 text-sm text-muted">
-					{sceneTitle(data.scene)} · {data.scene.hotspots.length} hotspot
+					{sceneTitle(data.scene)} · {data.scene.hotspots.length} titik
 				</p>
 			</div>
 			<div class="flex flex-wrap gap-2">
-				<a href={resolve('admin/hotspots')} class="btn btn--outline btn--sm">Semua hotspot</a>
+				<a href={resolve('admin/hotspots')} class="btn btn--outline btn--sm">Semua titik</a>
 				<a href={resolve(`admin/scenes/${data.scene.id}`)} class="btn btn--outline btn--sm">
 					<Icon name="arrow-left" class="h-3.5 w-3.5" />
-					Kembali ke scene
+					Kembali ke lokasi
 				</a>
 			</div>
 		</div>
@@ -103,25 +109,26 @@
 			class="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-semibold text-muted transition-colors hover:text-heading"
 		>
 			<Icon name="plus" class="h-3.5 w-3.5" />
-			Tambah hotspot
+			Tambah titik
 		</a>
 		<a
 			href="#hotspot-daftar"
 			class="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-semibold text-muted transition-colors hover:text-heading"
 		>
 			<Icon name="map-pin" class="h-3.5 w-3.5" />
-			Daftar hotspot ({data.scene.hotspots.length})
+			Daftar titik ({data.scene.hotspots.length})
 		</a>
 	</nav>
 
 	<section id="hotspot-baru" class="surface scroll-mt-40 p-5 sm:p-6">
 		<div class="flex items-center gap-3 border-b border-charcoal/10 pb-4">
 			<span class="badge badge--gold">Baru</span>
-			<h2 class="title-sm text-heading">Tambah hotspot</h2>
+			<h2 class="title-sm text-heading">Tambah titik</h2>
 		</div>
 		<div class="mt-5">
 			<HotspotForm
 				values={createValues}
+				locationName={sceneTitle(data.scene)}
 				scenes={data.scenes}
 				points={data.points}
 				references={data.references}
@@ -130,31 +137,39 @@
 				sceneId={data.scene.id}
 				{panorama}
 				action="?/create"
-				submitLabel="Tambah hotspot"
+				submitLabel="Simpan titik"
 			/>
 		</div>
 	</section>
 
 	<section id="hotspot-daftar" class="flex scroll-mt-40 flex-col gap-3">
 		<div class="flex items-center justify-between gap-4">
-			<h2 class="title-sm text-heading">Daftar hotspot</h2>
+			<h2 class="title-sm text-heading">Daftar titik</h2>
 			<span class="badge badge--quiet">{data.scene.hotspots.length} item</span>
 		</div>
 
 		{#if data.scene.hotspots.length === 0}
 			<div class="surface flex flex-col items-center px-5 py-12 text-center">
 				<Icon name="map-pin" class="h-7 w-7 text-heading/20" />
-				<p class="mt-4 text-sm text-muted">Belum ada hotspot pada scene ini.</p>
+				<p class="mt-4 text-sm text-muted">Belum ada titik di lokasi ini.</p>
 			</div>
 		{:else}
 			{#each data.scene.hotspots as hotspot (hotspot.id)}
-				<details class="surface overflow-hidden" open={openHotspotId === hotspot.id}>
+				<details
+					id="titik-{hotspot.id}"
+					class="surface scroll-mt-32"
+					open={openHotspotId === hotspot.id}
+				>
 					<summary
 						class="flex cursor-pointer list-none flex-col gap-2 px-5 py-4 transition-colors hover:bg-line/[0.03] sm:flex-row sm:items-center sm:justify-between [&::-webkit-details-marker]:hidden"
 					>
 						<div class="flex flex-wrap items-center gap-2.5">
 							<span class="badge {hotspot.type === 'navigation' ? 'badge--gold' : 'badge--quiet'}">
-								{hotspot.type === 'navigation' ? 'Navigasi' : 'Informasi'}
+								{hotspot.type === 'navigation'
+									? 'Perpindahan'
+									: hotspot.type === 'external'
+										? 'Tautan'
+										: 'Informasi'}
 							</span>
 							<span class="font-medium text-heading">
 								{hotspot.translations.find((item) => item.locale === 'id')?.label ?? hotspot.id}
@@ -163,14 +178,13 @@
 								<span class="badge badge--draft">Nonaktif</span>
 							{/if}
 						</div>
-						<p class="text-xs text-muted">
-							yaw {radiansToDegrees(hotspot.yaw)}° · pitch {radiansToDegrees(hotspot.pitch)}°
-						</p>
+						<p class="text-xs text-muted">Ubah titik</p>
 					</summary>
 
 					<div class="border-t border-charcoal/10 p-5">
 						<HotspotForm
 							values={valuesFor(hotspot)}
+							locationName={sceneTitle(data.scene)}
 							scenes={data.scenes}
 							points={data.points}
 							references={data.references}
@@ -180,16 +194,16 @@
 							hotspotId={hotspot.id}
 							{panorama}
 							action="?/update"
-							submitLabel="Simpan hotspot"
+							submitLabel="Simpan perubahan"
 						/>
 
 						<ConfirmDeleteForm
 							action="?/delete"
 							fields={{ hotspotId: hotspot.id }}
-							buttonLabel="Hapus hotspot"
+							buttonLabel="Hapus titik"
 							formClass="mt-5 border-t border-danger/15 pt-4"
-							confirmTitle="Hapus hotspot?"
-							confirmDescription="Hotspot akan dihapus dari scene ini. Tindakan ini tidak dapat dibatalkan."
+							confirmTitle="Hapus titik?"
+							confirmDescription="Titik akan dihapus dari lokasi ini. Tindakan ini tidak dapat dibatalkan."
 						/>
 					</div>
 				</details>
