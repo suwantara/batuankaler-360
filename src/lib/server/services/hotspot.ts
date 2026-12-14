@@ -1,7 +1,14 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { hotspot, hotspotTranslation, scene } from '#lib/server/db/schema.ts';
-import { NotFoundError, ValidationError } from '#lib/server/errors.ts';
+import {
+	hotspot,
+	hotspotTranslation,
+	scene,
+	informationPointTranslation,
+	sceneTranslation
+} from '#lib/server/db/schema.ts';
+import { lockPoint, saveInformation, type Transaction } from './information.ts';
+import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { locales, type Locale } from '#lib/i18n/locales.ts';
 
 export interface HotspotTranslationInput {
@@ -15,41 +22,14 @@ export interface HotspotInput {
 	sceneId: string;
 	type: 'navigation' | 'information' | 'external';
 	targetSceneId: string | null;
+	informationPointId: string | null;
+	arrival: { yaw: number; pitch: number } | null;
+	reverse: { yaw: number; pitch: number } | null;
 	yaw: number;
 	pitch: number;
 	sortOrder: number;
 	isActive: boolean;
 	translations: Record<Locale, HotspotTranslationInput>;
-}
-
-async function assertScene(id: string): Promise<void> {
-	const existing = await db.query.scene.findFirst({
-		where: eq(scene.id, id)
-	});
-
-	if (!existing) {
-		throw new ValidationError('Scene tidak ditemukan.');
-	}
-}
-
-async function assertTarget(input: HotspotInput): Promise<void> {
-	if (input.type === 'navigation' && !input.targetSceneId) {
-		throw new ValidationError('Hotspot navigasi wajib memiliki scene tujuan.');
-	}
-
-	if (!input.targetSceneId) return;
-
-	if (input.targetSceneId === input.sceneId) {
-		throw new ValidationError('Hotspot navigasi tidak boleh menunjuk ke scene yang sama.');
-	}
-
-	const target = await db.query.scene.findFirst({
-		where: eq(scene.id, input.targetSceneId)
-	});
-
-	if (!target) {
-		throw new ValidationError('Scene tujuan tidak ditemukan.');
-	}
 }
 
 export async function listAllHotspotsForAdmin() {
@@ -88,105 +68,134 @@ export async function getHotspotForAdmin(id: string) {
 	});
 }
 
-export async function createHotspot(input: HotspotInput) {
-	await assertScene(input.sceneId);
-	await assertTarget(input);
+type Row = typeof hotspot.$inferSelect;
 
-	return db.transaction(async (tx) => {
-		const [created] = await tx
-			.insert(hotspot)
-			.values({
-				sceneId: input.sceneId,
-				targetSceneId: input.targetSceneId,
-				type: input.type,
-				yaw: input.yaw,
-				pitch: input.pitch,
-				sortOrder: input.sortOrder,
-				isActive: input.isActive
-			})
-			.returning();
-
-		if (!created) {
-			throw new Error('Gagal membuat hotspot.');
+async function storePlacement(tx: Transaction, input: HotspotInput, id?: string): Promise<Row> {
+	const texts = structuredClone(input.translations);
+	let informationPointId = null;
+	if (input.type === 'information') {
+		if (input.informationPointId) {
+			informationPointId = input.informationPointId;
+			await lockPoint(tx, informationPointId);
+			const shared = await tx
+				.select()
+				.from(informationPointTranslation)
+				.where(eq(informationPointTranslation.pointId, informationPointId));
+			for (const locale of locales) {
+				const translation = shared.find((t) => t.locale === locale);
+				if (!translation) throw new ValidationError('Lengkapi terjemahan di Bank Informasi.');
+				texts[locale].title = translation.title;
+				texts[locale].description = translation.description;
+			}
+		} else {
+			informationPointId = await saveInformation(tx, {
+				titleId: texts.id.title,
+				bodyId: texts.id.description,
+				titleEn: texts.en.title,
+				bodyEn: texts.en.description
+			});
 		}
+	}
+	const fields = {
+		sceneId: input.sceneId,
+		type: input.type,
+		informationPointId,
+		targetSceneId: input.type === 'navigation' ? input.targetSceneId : null,
+		arrivalYaw: input.arrival?.yaw ?? null,
+		arrivalPitch: input.arrival?.pitch ?? null,
+		yaw: input.yaw,
+		pitch: input.pitch,
+		sortOrder: input.sortOrder,
+		isActive: input.isActive
+	};
+	const [row] = id
+		? await tx
+				.update(hotspot)
+				.set({ ...fields, updatedAt: new Date() })
+				.where(and(eq(hotspot.id, id), eq(hotspot.sceneId, input.sceneId)))
+				.returning()
+		: await tx.insert(hotspot).values(fields).returning();
+	if (!row) throw new NotFoundError('Hotspot tidak ditemukan.');
+	for (const locale of locales) {
+		await tx
+			.insert(hotspotTranslation)
+			.values({ hotspotId: row.id, locale, ...texts[locale] })
+			.onConflictDoUpdate({
+				target: [hotspotTranslation.hotspotId, hotspotTranslation.locale],
+				set: texts[locale]
+			});
+	}
+	return row;
+}
 
-		await tx.insert(hotspotTranslation).values(
-			locales.map((locale) => ({
-				hotspotId: created.id,
-				locale,
-				label: input.translations[locale].label,
-				title: input.translations[locale].title,
-				description: input.translations[locale].description,
-				externalUrl: input.translations[locale].externalUrl
-			}))
-		);
-
-		return created;
+async function savePlacement(input: HotspotInput, id?: string): Promise<Row> {
+	const targetId = input.type === 'navigation' ? input.targetSceneId : null;
+	if (input.type === 'navigation' && (!targetId || targetId === input.sceneId))
+		throw new ValidationError('Pilih scene tujuan lain yang sudah tayang.');
+	if (!targetId && (input.arrival || input.reverse))
+		throw new ValidationError('Koordinat tujuan hanya untuk navigasi.');
+	return db.transaction(async (tx) => {
+		// Lock both endpoints in stable order before checking for a reverse route.
+		const endpoints = await tx
+			.select({ id: scene.id, status: scene.status, slug: scene.slug })
+			.from(scene)
+			.where(inArray(scene.id, targetId ? [input.sceneId, targetId] : [input.sceneId]))
+			.orderBy(asc(scene.id))
+			.for('update');
+		const source = endpoints.find((item) => item.id === input.sceneId);
+		if (!source) throw new NotFoundError('Scene tidak ditemukan.');
+		if (targetId && !endpoints.some((item) => item.id === targetId && item.status === 'published'))
+			throw new ValidationError('Scene tujuan harus sudah tayang.');
+		if (input.reverse && targetId) {
+			if (source.status !== 'published')
+				throw new ValidationError('Tayangkan scene asal sebelum membuat jalur kembali.');
+			const existing = await tx.query.hotspot.findFirst({
+				where: and(
+					eq(hotspot.sceneId, targetId),
+					eq(hotspot.targetSceneId, source.id),
+					eq(hotspot.type, 'navigation')
+				)
+			});
+			if (existing)
+				throw new ConflictError(
+					'Jalur kembali sudah ada. Nonaktifkan opsi jalur kembali untuk melanjutkan.'
+				);
+			const names = await tx
+				.select()
+				.from(sceneTranslation)
+				.where(eq(sceneTranslation.sceneId, source.id));
+			const fallback = source.slug;
+			function back(locale: Locale): HotspotTranslationInput {
+				const title = names.find((item) => item.locale === locale)?.title ?? fallback;
+				const label = (locale === 'id' ? 'Kembali ke ' : 'Back to ') + title;
+				return { label: label.slice(0, 200), title, description: label, externalUrl: null };
+			}
+			await storePlacement(tx, {
+				...input,
+				sceneId: targetId,
+				targetSceneId: source.id,
+				...input.reverse,
+				arrival: null,
+				reverse: null,
+				translations: { id: back('id'), en: back('en') }
+			});
+		}
+		return storePlacement(tx, input, id);
 	});
 }
 
-export async function updateHotspot(id: string, input: HotspotInput) {
-	const existing = await getHotspotForAdmin(id);
-
-	if (!existing) {
-		throw new NotFoundError('Hotspot tidak ditemukan.');
-	}
-
-	await assertScene(input.sceneId);
-	await assertTarget(input);
-
-	return db.transaction(async (tx) => {
-		const [updated] = await tx
-			.update(hotspot)
-			.set({
-				sceneId: input.sceneId,
-				targetSceneId: input.targetSceneId,
-				type: input.type,
-				yaw: input.yaw,
-				pitch: input.pitch,
-				sortOrder: input.sortOrder,
-				isActive: input.isActive,
-				updatedAt: new Date()
-			})
-			.where(eq(hotspot.id, id))
-			.returning();
-
-		if (!updated) {
-			throw new NotFoundError('Hotspot tidak ditemukan.');
-		}
-
-		for (const locale of locales) {
-			await tx
-				.insert(hotspotTranslation)
-				.values({
-					hotspotId: id,
-					locale,
-					label: input.translations[locale].label,
-					title: input.translations[locale].title,
-					description: input.translations[locale].description,
-					externalUrl: input.translations[locale].externalUrl
-				})
-				.onConflictDoUpdate({
-					target: [hotspotTranslation.hotspotId, hotspotTranslation.locale],
-					set: {
-						label: input.translations[locale].label,
-						title: input.translations[locale].title,
-						description: input.translations[locale].description,
-						externalUrl: input.translations[locale].externalUrl
-					}
-				});
-		}
-
-		return updated;
-	});
+export async function createHotspot(input: HotspotInput): Promise<Row> {
+	return savePlacement(input);
 }
 
-export async function deleteHotspot(id: string) {
-	const existing = await getHotspotForAdmin(id);
+export async function updateHotspot(id: string, input: HotspotInput): Promise<Row> {
+	return savePlacement(input, id);
+}
 
-	if (!existing) {
-		throw new NotFoundError('Hotspot tidak ditemukan.');
-	}
-
-	await db.delete(hotspot).where(eq(hotspot.id, id));
+export async function deleteHotspot(id: string, sceneId: string): Promise<void> {
+	const [removed] = await db
+		.delete(hotspot)
+		.where(and(eq(hotspot.id, id), eq(hotspot.sceneId, sceneId)))
+		.returning({ id: hotspot.id });
+	if (!removed) throw new NotFoundError('Hotspot tidak ditemukan.');
 }

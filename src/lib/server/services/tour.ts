@@ -84,6 +84,10 @@ export async function getPublishedTourScenes(): Promise<TourScene[]> {
 					yaw: item.yaw,
 					pitch: item.pitch,
 					targetSceneId: item.targetSceneId,
+					arrival:
+						item.arrivalYaw !== null && item.arrivalPitch !== null
+							? { yaw: item.arrivalYaw, pitch: item.arrivalPitch }
+							: undefined,
 					translations: texts
 				};
 

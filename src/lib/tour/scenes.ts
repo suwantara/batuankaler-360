@@ -21,6 +21,7 @@ interface HotspotBase {
 export interface NavigationHotspot extends HotspotBase {
 	type: 'navigation';
 	targetSceneId: string;
+	arrival?: { yaw: number; pitch: number };
 }
 
 export interface InformationHotspot extends HotspotBase {

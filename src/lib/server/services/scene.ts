@@ -246,6 +246,8 @@ export async function validateSceneForPublish(id: string): Promise<string[]> {
 				errors.push(`Hotspot ${item.id} bertipe navigasi tanpa scene tujuan.`);
 			} else if (!item.targetScene) {
 				errors.push(`Scene tujuan hotspot ${item.id} tidak ditemukan.`);
+			} else if (item.targetScene.status !== 'published') {
+				errors.push('Scene tujuan hotspot harus sudah tayang.');
 			} else if (item.targetSceneId === existing.id) {
 				errors.push(`Hotspot ${item.id} tidak boleh menunjuk ke scene yang sama.`);
 			}

@@ -73,11 +73,31 @@ export const sceneBulkPublishSchema = z.object({
 
 export type SceneBulkPublishInput = z.infer<typeof sceneBulkPublishSchema>;
 
+export const informationSchema = z.object({
+	titleId: translationTitle,
+	bodyId: translationDescription,
+	titleEn: translationTitle,
+	bodyEn: translationDescription
+});
+
+const angle = (limit: number) =>
+	z.preprocess(
+		(v) => (typeof v === 'string' && !v.trim() ? undefined : v),
+		z.coerce.number().finite().min(-limit).max(limit).optional()
+	);
+
 export const hotspotFormSchema = z
 	.object({
 		sceneId: z.uuid(),
 		type: z.enum(['navigation', 'information', 'external']),
 		targetSceneId: optionalUuid,
+		informationPointId: optionalUuid,
+		arrivalYaw: angle(180),
+		arrivalPitch: angle(90),
+		returnYaw: angle(180),
+		returnPitch: angle(90),
+		createReturn: z.literal('on').optional(),
+		customArrival: z.literal('on').optional(),
 		yaw: z.coerce.number().min(-180).max(180),
 		pitch: z.coerce.number().min(-90).max(90),
 		sortOrder: z.coerce.number().int().min(0).max(10000),
@@ -94,6 +114,29 @@ export const hotspotFormSchema = z
 		externalUrl: z.string().trim().max(2000).optional().default('')
 	})
 	.superRefine((value, context) => {
+		if (value.informationPointId && value.type !== 'information')
+			context.addIssue({
+				code: 'custom',
+				path: ['informationPointId'],
+				message: 'Informasi bersama hanya untuk hotspot informasi.'
+			});
+		for (const [key, enabled, yaw, pitch] of [
+			['customArrival', value.customArrival, value.arrivalYaw, value.arrivalPitch],
+			['createReturn', value.createReturn, value.returnYaw, value.returnPitch]
+		] as const) {
+			if (enabled && (value.type !== 'navigation' || yaw === undefined || pitch === undefined))
+				context.addIssue({
+					code: 'custom',
+					path: [key],
+					message: 'Lengkapi yaw dan pitch navigasi.'
+				});
+			if (!enabled && (yaw !== undefined || pitch !== undefined))
+				context.addIssue({
+					code: 'custom',
+					path: [key],
+					message: 'Pilihan koordinat tidak sesuai.'
+				});
+		}
 		if (value.type === 'navigation' && !value.targetSceneId) {
 			context.addIssue({
 				code: 'custom',
@@ -108,6 +151,13 @@ export type HotspotFormInput = z.infer<typeof hotspotFormSchema>;
 export interface HotspotFormValues {
 	type: 'navigation' | 'information' | 'external';
 	targetSceneId: string;
+	informationPointId: string;
+	createReturn: boolean;
+	customArrival: boolean;
+	arrivalYaw: string;
+	arrivalPitch: string;
+	returnYaw: string;
+	returnPitch: string;
 	yaw: string;
 	pitch: string;
 	sortOrder: string;
@@ -124,6 +174,13 @@ export interface HotspotFormValues {
 export const emptyHotspotFormValues: HotspotFormValues = {
 	type: 'information',
 	targetSceneId: '',
+	informationPointId: '',
+	createReturn: false,
+	customArrival: false,
+	arrivalYaw: '',
+	arrivalPitch: '',
+	returnYaw: '',
+	returnPitch: '',
 	yaw: '0',
 	pitch: '0',
 	sortOrder: '0',

@@ -20,6 +20,13 @@
 
 		return {
 			type: hotspot.type,
+			informationPointId: hotspot.informationPointId ?? '',
+			customArrival: hotspot.arrivalYaw !== null,
+			createReturn: false,
+			arrivalYaw: hotspot.arrivalYaw === null ? '' : radiansToDegrees(hotspot.arrivalYaw),
+			arrivalPitch: hotspot.arrivalPitch === null ? '' : radiansToDegrees(hotspot.arrivalPitch),
+			returnYaw: '',
+			returnPitch: '',
 			targetSceneId: hotspot.targetSceneId ?? '',
 			yaw: radiansToDegrees(hotspot.yaw),
 			pitch: radiansToDegrees(hotspot.pitch),
@@ -116,6 +123,9 @@
 			<HotspotForm
 				values={createValues}
 				scenes={data.scenes}
+				points={data.points}
+				references={data.references}
+				sourcePublished={data.scene.status === 'published'}
 				errors={createErrors}
 				sceneId={data.scene.id}
 				{panorama}
@@ -162,6 +172,9 @@
 						<HotspotForm
 							values={valuesFor(hotspot)}
 							scenes={data.scenes}
+							points={data.points}
+							references={data.references}
+							sourcePublished={data.scene.status === 'published'}
 							errors={errorsFor(hotspot)}
 							sceneId={data.scene.id}
 							hotspotId={hotspot.id}

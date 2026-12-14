@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
+	import DestinationCoordinates from './DestinationCoordinates.svelte';
 	import SceneTargetPicker from './SceneTargetPicker.svelte';
 	import PanoramaViewer from '#lib/components/tour/PanoramaViewer.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -15,6 +17,9 @@
 	let {
 		values,
 		scenes,
+		points,
+		references,
+		sourcePublished,
 		errors = {},
 		sceneId,
 		hotspotId,
@@ -23,7 +28,23 @@
 		panorama
 	}: {
 		values: HotspotFormValues;
-		scenes: Array<{ id: string; translations: Array<{ locale: Locale; title: string }> }>;
+		points: Array<{
+			id: string;
+			translations: Array<{ locale: Locale; title: string; description: string }>;
+			placements: Array<{ scene: { slug: string } }>;
+		}>;
+		references: Array<{
+			id: string;
+			source: string;
+			targetSceneId: string | null;
+			translations: Array<{ locale: Locale; label: string; title: string; description: string }>;
+		}>;
+		sourcePublished: boolean;
+		scenes: Array<{
+			id: string;
+			panorama: { src: string; width: number } | null;
+			translations: Array<{ locale: Locale; title: string }>;
+		}>;
 		errors?: Record<string, string>;
 		sceneId: string;
 		hotspotId?: string;
@@ -85,6 +106,13 @@
 		form: 'Form',
 		type: 'Tipe hotspot',
 		targetSceneId: 'Scene tujuan',
+		informationPointId: 'Bank Informasi',
+		createReturn: 'Jalur kembali',
+		customArrival: 'Arah saat tiba',
+		arrivalYaw: 'Yaw saat tiba',
+		arrivalPitch: 'Pitch saat tiba',
+		returnYaw: 'Yaw kembali',
+		returnPitch: 'Pitch kembali',
 		yaw: 'Yaw',
 		pitch: 'Pitch',
 		sortOrder: 'Urutan',
@@ -103,6 +131,70 @@
 			label: scene.translations.find((item) => item.locale === 'id')?.title ?? scene.id
 		}))
 	);
+
+	let referenceId = $state('');
+	const target = $derived(scenes.find((item) => item.id === form.targetSceneId));
+	const shared = $derived(form.type === 'information' && !!form.informationPointId);
+	const pointOptions = $derived(
+		points.map((point) => ({
+			id: point.id,
+			label:
+				(point.translations.find((t) => t.locale === 'id')?.title ?? point.id) +
+				(point.placements.length
+					? ' · ' + point.placements.map((p) => p.scene.slug).join(', ')
+					: '')
+		}))
+	);
+	const navOptions = $derived(
+		references
+			.filter((ref) => ref.id !== hotspotId)
+			.map((ref) => ({
+				id: ref.id,
+				label:
+					(ref.translations.find((t) => t.locale === 'id')?.label ?? ref.id) +
+					' · ' +
+					ref.source +
+					' → ' +
+					(targets.find((t) => t.id === ref.targetSceneId)?.label ?? '')
+			}))
+	);
+
+	function resetDirection(): void {
+		form.createReturn = false;
+		form.customArrival = false;
+		form.arrivalYaw = form.arrivalPitch = form.returnYaw = form.returnPitch = '';
+	}
+
+	function selectReference(id: string): void {
+		const reference = references.find((item) => item.id === id);
+		if (!reference) return;
+		resetDirection();
+		form.targetSceneId = reference.targetSceneId ?? '';
+		for (const text of reference.translations) {
+			if (text.locale === 'id') {
+				form.labelId = text.label;
+				form.titleId = text.title;
+				form.bodyId = text.description;
+			} else {
+				form.labelEn = text.label;
+				form.titleEn = text.title;
+				form.bodyEn = text.description;
+			}
+		}
+	}
+
+	function selectPoint(id: string): void {
+		const point = points.find((item) => item.id === id);
+		if (!point) return;
+		const local = point.translations.find((t) => t.locale === 'id');
+		const english = point.translations.find((t) => t.locale === 'en');
+		form.titleId = local?.title ?? '';
+		form.titleEn = english?.title ?? '';
+		form.bodyId = local?.description ?? '';
+		form.bodyEn = english?.description ?? '';
+		form.labelId = form.titleId;
+		form.labelEn = form.titleEn;
+	}
 </script>
 
 <form method="POST" {action} class="flex flex-col gap-5">
@@ -130,14 +222,41 @@
 		<div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
 			<label class="block">
 				<span class="field-label">Tipe</span>
-				<select name="type" class="field-input" bind:value={form.type}>
+				<select
+					name="type"
+					class="field-input"
+					bind:value={form.type}
+					onchange={() => {
+						referenceId = '';
+						form.informationPointId = '';
+						form.targetSceneId = '';
+						resetDirection();
+					}}
+				>
 					<option value="navigation">Navigasi</option>
 					<option value="information">Informasi</option>
 				</select>
 			</label>
 
-			<SceneTargetPicker options={targets} bind:value={form.targetSceneId} />
-
+			{#if form.type === 'navigation'}
+				<SceneTargetPicker
+					options={navOptions}
+					label="Salin dari hotspot navigasi"
+					placeholder="Cari label atau scene…"
+					name="referenceId"
+					emptyLabel="Tanpa salinan"
+					bind:value={referenceId}
+					onchoose={selectReference}
+				/>
+				<SceneTargetPicker
+					options={targets}
+					bind:value={form.targetSceneId}
+					onchoose={() => {
+						referenceId = '';
+						resetDirection();
+					}}
+				/>
+			{/if}
 			<label class="block">
 				<span class="field-label">Urutan</span>
 				<input
@@ -239,10 +358,51 @@
 			{/if}
 		</div>
 
-		<p class="field-help">
-			Scene tujuan wajib diisi untuk hotspot navigasi. Koordinat yaw dan pitch disimpan sebagai
-			radian, tetapi diisi dalam derajat.
-		</p>
+		{#if form.type === 'navigation'}
+			<p class="field-help">
+				Salinan mengambil tujuan dan teks. Posisi dan perubahan berikutnya berlaku hanya untuk titik
+				ini.
+			</p>
+			{#if target}
+				<div class="mt-5 border-t border-charcoal/10 pt-4">
+					<label class="flex items-center gap-2 text-sm text-heading"
+						><input type="checkbox" name="customArrival" bind:checked={form.customArrival} /> Atur arah
+						pandang saat tiba</label
+					>
+					{#if form.customArrival}
+						<DestinationCoordinates
+							kind="arrival"
+							panorama={target.panorama}
+							bind:yaw={form.arrivalYaw}
+							bind:pitch={form.arrivalPitch}
+						/>
+					{/if}
+				</div>
+				<div class="mt-5 border-t border-charcoal/10 pt-4">
+					<label class="flex items-center gap-2 text-sm text-heading"
+						><input
+							type="checkbox"
+							name="createReturn"
+							disabled={!sourcePublished}
+							bind:checked={form.createReturn}
+						/> Buat hotspot kembali</label
+					>
+					<p class="field-help">
+						{sourcePublished
+							? 'Titik kembali dapat diedit secara terpisah di scene tujuan.'
+							: 'Tayangkan scene asal untuk mengaktifkan jalur kembali.'}
+					</p>
+					{#if form.createReturn && sourcePublished}
+						<DestinationCoordinates
+							kind="return"
+							panorama={target.panorama}
+							bind:yaw={form.returnYaw}
+							bind:pitch={form.returnPitch}
+						/>
+					{/if}
+				</div>
+			{/if}
+		{/if}
 	</section>
 
 	<section class="surface p-5 sm:p-6">
@@ -251,6 +411,25 @@
 			<h3 class="title-sm text-heading">Konten hotspot</h3>
 		</div>
 
+		{#if form.type === 'information'}
+			<div class="mt-4">
+				<SceneTargetPicker
+					options={pointOptions}
+					label="Sumber informasi"
+					placeholder="Buat baru atau cari informasi…"
+					name="informationPointId"
+					emptyLabel="Buat informasi baru"
+					bind:value={form.informationPointId}
+					onchoose={selectPoint}
+				/>
+				<p class="field-help">
+					{shared
+						? 'Judul dan deskripsi mengikuti Bank Informasi. Label dapat disesuaikan untuk titik ini.'
+						: 'Judul dan deskripsi baru akan disimpan di Bank Informasi.'}
+					<a class="underline" href={resolve('admin/information')}>Kelola Bank Informasi</a>
+				</p>
+			</div>
+		{/if}
 		<div class="mt-5 grid gap-8 lg:grid-cols-2 lg:gap-10">
 			<div>
 				<h4 class="meta text-gold-dark">Bahasa Indonesia</h4>
@@ -270,6 +449,7 @@
 					<input
 						type="text"
 						name="titleId"
+						readonly={shared}
 						bind:value={form.titleId}
 						required
 						class="field-input"
@@ -277,8 +457,13 @@
 				</label>
 				<label class="mt-4 block">
 					<span class="field-label">Deskripsi</span>
-					<textarea name="bodyId" rows="4" required class="field-input" bind:value={form.bodyId}
-					></textarea>
+					<textarea
+						name="bodyId"
+						readonly={shared}
+						rows="4"
+						required
+						class="field-input"
+						bind:value={form.bodyId}></textarea>
 				</label>
 			</div>
 
@@ -300,6 +485,7 @@
 					<input
 						type="text"
 						name="titleEn"
+						readonly={shared}
 						bind:value={form.titleEn}
 						required
 						class="field-input"
@@ -307,8 +493,13 @@
 				</label>
 				<label class="mt-4 block">
 					<span class="field-label">Description</span>
-					<textarea name="bodyEn" rows="4" required class="field-input" bind:value={form.bodyEn}
-					></textarea>
+					<textarea
+						name="bodyEn"
+						readonly={shared}
+						rows="4"
+						required
+						class="field-input"
+						bind:value={form.bodyEn}></textarea>
 				</label>
 			</div>
 		</div>

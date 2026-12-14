@@ -3,6 +3,8 @@ import {
 	areaTranslation,
 	hotspot,
 	hotspotTranslation,
+	informationPoint,
+	informationPointTranslation,
 	panoramaAsset,
 	scene,
 	sceneTranslation
@@ -175,10 +177,29 @@ async function seed(): Promise<void> {
 						? (sceneIdByStaticId.get(itemHotspot.targetSceneId) ?? null)
 						: null;
 
+				const informationPointId = itemHotspot.type === 'information' ? hotspotId : null;
+				if (informationPointId) {
+					await tx
+						.insert(informationPoint)
+						.values({ id: informationPointId })
+						.onConflictDoNothing();
+					await tx
+						.insert(informationPointTranslation)
+						.values(
+							locales.map((locale) => ({
+								pointId: informationPointId,
+								locale,
+								title: itemHotspot.translations[locale].title,
+								description: itemHotspot.translations[locale].body
+							}))
+						)
+						.onConflictDoNothing();
+				}
 				await tx
 					.insert(hotspot)
 					.values({
 						id: hotspotId,
+						informationPointId,
 						sceneId,
 						targetSceneId,
 						type: itemHotspot.type,

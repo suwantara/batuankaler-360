@@ -61,6 +61,7 @@
 		{ label: 'Media', href: resolve('admin/media'), icon: 'image' },
 		{ label: 'Scene', href: resolve('admin/scenes'), icon: 'layers' },
 		{ label: 'Hotspot', href: resolve('admin/hotspots'), icon: 'map-pin' },
+		{ label: 'Bank Informasi', href: resolve('admin/information'), icon: 'info' },
 		{ label: 'Galeri', href: resolve('admin/gallery'), icon: 'eye' },
 		{ label: 'Area', href: resolve('admin/areas'), icon: 'cube' },
 		{ label: 'Halaman', href: resolve('admin/pages'), icon: 'file' },

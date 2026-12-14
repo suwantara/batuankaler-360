@@ -3,8 +3,18 @@
 
 	let {
 		options,
+		label = 'Scene tujuan',
+		name = 'targetSceneId',
+		placeholder = 'Cari nama atau nomor panorama',
+		emptyLabel = '(Tidak ada)',
+		onchoose,
 		value = $bindable()
 	}: {
+		label?: string;
+		name?: string;
+		placeholder?: string;
+		emptyLabel?: string;
+		onchoose?: (id: string) => void;
 		options: { id: string; label: string }[];
 		value: string;
 	} = $props();
@@ -17,7 +27,7 @@
 	const selected = $derived(options.find((item) => item.id === value));
 	const matches = $derived.by(() => {
 		const term = query?.trim().toLowerCase();
-		if (!term) return [{ id: '', label: '(Tidak ada)' }, ...options];
+		if (!term) return [{ id: '', label: emptyLabel }, ...options];
 		return options.filter((item) => item.label.toLowerCase().includes(term));
 	});
 
@@ -48,6 +58,7 @@
 
 	function choose(sceneId: string): void {
 		value = sceneId;
+		onchoose?.(sceneId);
 		close();
 	}
 
@@ -71,8 +82,8 @@
 </script>
 
 <div>
-	<label class="field-label" for={id}>Scene tujuan</label>
-	<input type="hidden" name="targetSceneId" {value} />
+	<label class="field-label" for={id}>{label}</label>
+	<input type="hidden" {name} {value} />
 	<div class="relative">
 		<input
 			{id}
@@ -82,7 +93,7 @@
 			aria-controls="{id}-list"
 			aria-activedescendant={open && matches[active] ? `${id}-${active}` : undefined}
 			autocomplete="off"
-			placeholder="Cari nama atau nomor panorama"
+			{placeholder}
 			class="field-input pr-10!"
 			value={query ?? selected?.label ?? ''}
 			onfocus={(event) => {
@@ -108,7 +119,7 @@
 				<div
 					id="{id}-list"
 					role="listbox"
-					aria-label="Pilihan scene tujuan"
+					aria-label="Pilihan {label}"
 					bind:this={list}
 					class="relative max-h-56 overflow-y-auto overscroll-contain"
 				>
@@ -135,7 +146,7 @@
 					{/each}
 				</div>
 				{#if matches.length === 0}<p class="p-3 text-sm text-muted" role="status">
-						Scene tidak ditemukan.
+						{name === 'targetSceneId' ? 'Scene tidak ditemukan.' : 'Tidak ada hasil.'}
 					</p>{/if}
 			</div>
 		{/if}

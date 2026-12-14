@@ -169,6 +169,14 @@
 							type: hotspot.type,
 							onClick: () => {
 								if (hotspot.type === 'navigation') {
+									const destination = views.get(hotspot.targetSceneId);
+									const direction =
+										hotspot.arrival ??
+										scenes.find((item) => item.id === hotspot.targetSceneId)?.initialView;
+									if (destination && direction) {
+										destination.setYaw(direction.yaw);
+										destination.setPitch(direction.pitch);
+									}
 									onNavigate?.(hotspot.targetSceneId);
 								} else {
 									onInfo?.(hotspot);

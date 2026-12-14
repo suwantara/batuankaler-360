@@ -43,6 +43,13 @@
       "when": 1794906155838,
       "tag": "0005_deep_lilandra",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797206590505,
+      "tag": "0006_shared_hotspots",
+      "breakpoints": true
     }
   ]
 }

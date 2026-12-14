@@ -1,6 +1,7 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
 	boolean,
+	check,
 	doublePrecision,
 	index,
 	integer,
@@ -107,6 +108,25 @@ export const sceneTranslation = pgTable(
 	})
 );
 
+export const informationPoint = pgTable('information_point', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+});
+
+export const informationPointTranslation = pgTable(
+	'information_point_translation',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		pointId: uuid('point_id')
+			.notNull()
+			.references(() => informationPoint.id, { onDelete: 'cascade' }),
+		locale: contentLocale('locale').notNull(),
+		title: varchar('title', { length: 200 }).notNull(),
+		description: text('description').notNull()
+	},
+	(table) => [uniqueIndex('point_locale_unique').on(table.pointId, table.locale)]
+);
+
 export const hotspot = pgTable(
 	'hotspot',
 	{
@@ -117,6 +137,11 @@ export const hotspot = pgTable(
 		targetSceneId: uuid('target_scene_id').references(() => scene.id, {
 			onDelete: 'restrict'
 		}),
+		informationPointId: uuid('information_point_id').references(() => informationPoint.id, {
+			onDelete: 'restrict'
+		}),
+		arrivalYaw: doublePrecision('arrival_yaw'),
+		arrivalPitch: doublePrecision('arrival_pitch'),
 		type: hotspotType('type').notNull(),
 		yaw: doublePrecision('yaw').notNull(),
 		pitch: doublePrecision('pitch').notNull(),
@@ -127,6 +152,11 @@ export const hotspot = pgTable(
 		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
 	},
 	(table) => ({
+		arrivalCheck: check(
+			'hotspot_arrival_check',
+			sql`(${table.arrivalYaw} is null and ${table.arrivalPitch} is null) or (${table.type} = 'navigation' and ${table.arrivalYaw} is not null and ${table.arrivalPitch} is not null and abs(${table.arrivalYaw}) <= pi() and abs(${table.arrivalPitch}) <= pi()/2)`
+		),
+		pointIdx: index('hotspot_point_idx').on(table.informationPointId),
 		sceneIdx: index('hotspot_scene_idx').on(table.sceneId),
 		targetSceneIdx: index('hotspot_target_scene_idx').on(table.targetSceneId)
 	})
@@ -332,7 +362,25 @@ export const sceneTranslationRelations = relations(sceneTranslation, ({ one }) =
 	})
 }));
 
+export const informationPointRelations = relations(informationPoint, ({ many }) => ({
+	translations: many(informationPointTranslation),
+	placements: many(hotspot)
+}));
+export const informationPointTranslationRelations = relations(
+	informationPointTranslation,
+	({ one }) => ({
+		point: one(informationPoint, {
+			fields: [informationPointTranslation.pointId],
+			references: [informationPoint.id]
+		})
+	})
+);
+
 export const hotspotRelations = relations(hotspot, ({ one, many }) => ({
+	informationPoint: one(informationPoint, {
+		fields: [hotspot.informationPointId],
+		references: [informationPoint.id]
+	}),
 	scene: one(scene, {
 		fields: [hotspot.sceneId],
 		references: [scene.id],

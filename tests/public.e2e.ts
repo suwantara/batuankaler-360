@@ -474,6 +474,7 @@ test.describe('admin dashboard', () => {
 		const editor = page.locator('details[open]');
 		await expect(editor.getByRole('button', { name: 'Simpan hotspot' })).toBeVisible();
 		await expect(editor.locator('input:invalid')).toHaveCount(0);
+		await editor.locator('select[name=type]').selectOption('navigation');
 		const picker = editor.getByRole('combobox', { name: 'Scene tujuan' });
 		await picker.fill('mandala');
 		await editor.getByRole('option', { name: 'Madya Mandala' }).click();
@@ -489,6 +490,7 @@ test.describe('admin dashboard', () => {
 		await page.locator('a[href*="/scenes/"][href$="/hotspots"]').first().click();
 
 		const form = page.locator('#hotspot-baru');
+		await form.locator('select[name=type]').selectOption('navigation');
 		const picker = form.getByRole('combobox', { name: 'Scene tujuan' });
 		const target = form.locator('input[name="targetSceneId"]');
 		await picker.click();
@@ -758,5 +760,135 @@ test.describe('admin dashboard', () => {
 
 		const buffer = readFileSync(filePath!);
 		expect(buffer.subarray(0, 5).toString()).toBe('PGDMP');
+	});
+});
+
+test.describe('shared hotspot content', () => {
+	test.skip(!adminEmail || !adminPassword, 'Admin credentials are not configured.');
+	const source = '/admin/scenes/c0000000-0000-4000-8000-000000000001/hotspots';
+	const destination = '/admin/scenes/c0000000-0000-4000-8000-000000000003/hotspots';
+
+	async function removePoint(page: Page, label: string): Promise<void> {
+		const item = page.locator('#hotspot-daftar details').filter({ hasText: label });
+		await item.locator('summary').click();
+		await item.getByRole('button', { name: 'Hapus hotspot' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Hapus', exact: true }).click();
+		await expect(item).toHaveCount(0);
+	}
+
+	test('shares information across two scenes and keeps independent labels', async ({ page }) => {
+		await loginAsAdmin(page);
+		const title = 'Bale Gong ' + Date.now();
+		const form = page.locator('#hotspot-baru');
+		await page.goto(source);
+		for (const name of ['labelId', 'titleId', 'bodyId', 'labelEn', 'titleEn', 'bodyEn']) {
+			await form
+				.locator('[name="' + name + '"]')
+				.fill(name === 'labelId' ? title + ' kiri' : title);
+		}
+		await form.getByRole('button', { name: 'Tambah hotspot' }).click();
+		await expect(page.locator('summary').filter({ hasText: title + ' kiri' })).toBeVisible();
+		await page.goto(destination);
+		await form.getByRole('combobox', { name: 'Sumber informasi' }).fill(title);
+		await form.getByRole('option', { name: new RegExp(title) }).click();
+		await form.locator('[name=labelId]').fill(title + ' depan');
+		await form.getByRole('button', { name: 'Tambah hotspot' }).click();
+		await expect(page.locator('summary').filter({ hasText: title + ' depan' })).toBeVisible();
+		await page.goto('/admin/information');
+		const point = page.locator('details').filter({ hasText: title });
+		await expect(point.locator('summary')).toContainText('2 titik');
+		await point.locator('summary').click();
+		const id = await point.locator('input[name=id]').inputValue();
+		const blocked = await page.request.post('/admin/information?/delete', {
+			headers: {
+				origin: new URL(page.url()).origin,
+				accept: 'application/json',
+				'x-sveltekit-action': 'true'
+			},
+			form: { id }
+		});
+		expect(blocked.status()).toBe(409);
+		await point.locator('[name=bodyId]').fill(title + ' bersama');
+		await point.getByRole('button', { name: 'Simpan informasi' }).click();
+		await expect(page.getByRole('status')).toContainText('berhasil');
+		for (const [slug, label] of [
+			['jaba-pura', 'kiri'],
+			['utama-mandala', 'depan']
+		]) {
+			await page.goto('/id/tour/' + slug);
+			await page.getByRole('button', { name: title + ' ' + label }).click();
+			await expect(page.getByText(title + ' bersama')).toBeVisible();
+		}
+		await page.goto(source);
+		await removePoint(page, title + ' kiri');
+		await page.goto('/admin/information');
+		await expect(point.locator('summary')).toContainText('1 titik');
+		await page.goto(destination);
+		await removePoint(page, title + ' depan');
+		await page.goto('/admin/information');
+		await point.locator('summary').click();
+		await point.getByRole('button', { name: 'Hapus informasi' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Hapus', exact: true }).click();
+		await expect(point).toHaveCount(0);
+	});
+
+	test('copies navigation, sets arrival direction and creates one independent return', async ({
+		page
+	}) => {
+		await loginAsAdmin(page);
+		const form = page.locator('#hotspot-baru');
+		const label = 'Rute uji ' + Date.now();
+		await page.goto(source);
+		await form.locator('select[name=type]').selectOption('navigation');
+		await form
+			.getByRole('combobox', { name: 'Salin dari hotspot navigasi' })
+			.fill('Menuju Utama Mandala');
+		await form
+			.getByRole('option', { name: /Menuju Utama Mandala/ })
+			.first()
+			.click();
+		await expect(form.getByRole('combobox', { name: 'Scene tujuan' })).toHaveValue('Utama Mandala');
+		await expect(form.locator('[name=labelId]')).toHaveValue('Menuju Utama Mandala');
+		await form.locator('[name=labelId]').fill(label);
+		await form.locator('[name=customArrival]').check();
+		await form.getByRole('button', { name: /Pilih arah saat tiba/ }).click();
+		await expect(form.locator('canvas')).toBeVisible({ timeout: 15000 });
+		await form.locator('[name=arrivalYaw]').fill('75');
+		await form.locator('[name=arrivalPitch]').fill('-10');
+		await form.locator('[name=createReturn]').check();
+		await form.locator('[name=returnYaw]').fill('75');
+		await form.locator('[name=returnPitch]').fill('-10');
+		const payload = await form.locator('form').evaluate((element) => {
+			if (!(element instanceof HTMLFormElement)) throw new Error('Missing hotspot form');
+			return Object.fromEntries(
+				[...new FormData(element)].map(([key, value]) => [key, String(value)])
+			);
+		});
+		const headers = {
+			origin: new URL(page.url()).origin,
+			accept: 'application/json',
+			'x-sveltekit-action': 'true'
+		};
+		// An unknown placement fails after the reverse insert. The next create must still succeed.
+		const missing = await page.request.post(source + '?/update', {
+			headers,
+			form: { ...payload, hotspotId: crypto.randomUUID() }
+		});
+		expect(missing.status()).toBe(404);
+		await form.getByRole('button', { name: 'Tambah hotspot' }).click();
+		await expect(page.locator('summary').filter({ hasText: label })).toBeVisible();
+		const duplicate = await page.request.post(source + '?/create', { headers, form: payload });
+		expect(duplicate.status()).toBe(409);
+		await page.goto('/id/tour/jaba-pura');
+		await page.getByRole('button', { name: label }).click();
+		await expect(page).toHaveURL(/utama-mandala$/);
+		const back = page.getByRole('button', { name: 'Kembali ke Jaba Pura' });
+		await expect(back).toBeVisible();
+		await back.click();
+		await expect(page).toHaveURL(/jaba-pura$/);
+		await page.goto(source);
+		await removePoint(page, label);
+		await page.goto(destination);
+		await removePoint(page, 'Kembali ke Jaba Pura');
 	});
 });
