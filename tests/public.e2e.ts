@@ -898,7 +898,7 @@ test.describe('shared hotspot content', () => {
 			.getByRole('combobox', { name: 'Salin dari hotspot navigasi' })
 			.fill('Menuju Utama Mandala');
 		await form
-			.getByRole('option', { name: /Menuju Utama Mandala/ })
+			.getByRole('option', { name: /Menuju Utama Mandala.*Madya Mandala → Utama Mandala/ })
 			.first()
 			.click();
 		await expect(form.getByRole('combobox', { name: 'Lokasi tujuan' })).toHaveValue(

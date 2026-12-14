@@ -186,7 +186,7 @@
 									{scene.translations[lang].title}
 								</span>
 								<span class="mt-1 block text-[0.6rem] tracking-[0.16em] text-ivory/55 uppercase">
-									0{index + 1}
+									{String(index + 1).padStart(2, '0')}
 								</span>
 							</span>
 						</button>

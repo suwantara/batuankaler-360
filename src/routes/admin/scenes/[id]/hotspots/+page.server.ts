@@ -113,7 +113,8 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		)
 		.map((item) => ({
 			id: item.id,
-			source: item.scene.slug,
+			source:
+				item.scene.translations.find((text) => text.locale === 'id')?.title ?? item.scene.slug,
 			targetSceneId: item.targetSceneId,
 			translations: item.translations
 		}));
