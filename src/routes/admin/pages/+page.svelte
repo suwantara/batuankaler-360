@@ -12,9 +12,13 @@
 		return getSitePageDefinition(page.slug);
 	}
 
-	function pageTitle(page: SitePageAdmin): string {
-		return page.translations.id.title.trim() || definitionFor(page)?.label || page.slug;
-	}
+	const tasks = {
+		beranda: { icon: 'grid', hint: 'Foto utama, sambutan, dan pengantar situs.' },
+		sejarah: { icon: 'file', hint: 'Cerita tentang pura, foto sejarah, dan sumber tulisan.' },
+		panduan: { icon: 'compass', hint: 'Tata tertib, pakaian, dan petunjuk bagi pengunjung.' },
+		area: { icon: 'map-pin', hint: 'Judul dan pengantar halaman Area.' },
+		galeri: { icon: 'image', hint: 'Judul dan pengantar halaman Galeri.' }
+	} as const;
 
 	function updatedLabel(page: SitePageAdmin): string {
 		return new Intl.DateTimeFormat('id-ID', {
@@ -28,69 +32,60 @@
 	<title>Halaman | Admin Pura Batuan Kaler 360</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
-	<header>
-		<p class="eyebrow">Konten publik</p>
-		<div class="mt-4 flex flex-wrap items-center gap-3">
-			<h1 class="display-lg text-heading">Halaman</h1>
-			<span class="badge badge--quiet">{data.pages.length} halaman</span>
-		</div>
-		<p class="body-copy mt-3 max-w-2xl">
-			Kelola teks, artikel, dan status publikasi halaman situs. Halaman yang belum tayang tidak akan
-			mengubah tampilan publik.
-		</p>
-	</header>
-
-	<div class="flex flex-col gap-4">
+<div class="mx-auto max-w-4xl">
+	<h1 class="display-md text-heading">Halaman</h1>
+	<p class="body-copy mt-2 mb-6">Pilih halaman yang ingin Anda ubah.</p>
+	<div class="surface divide-y divide-line/15">
 		{#each data.pages as page (page.id)}
 			{@const definition = definitionFor(page)}
-			<article class="surface p-5 sm:p-6">
-				<div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-					<div class="min-w-0">
-						<div class="flex flex-wrap items-center gap-3">
-							<p class="meta text-gold-dark">{definition?.label ?? page.slug}</p>
+			{#if definition}
+				{@const task = tasks[definition.slug]}
+				<section class="flex flex-wrap items-center gap-x-4 gap-y-3 p-4 sm:flex-nowrap sm:p-5">
+					<span
+						class="hidden size-12 shrink-0 items-center justify-center rounded-full bg-sand text-heading sm:flex"
+						><Icon name={task.icon} class="size-5" /></span
+					>
+					<div class="min-w-0 flex-auto">
+						<div class="flex flex-wrap items-center gap-2">
+							<h2 class="font-display text-2xl text-heading">{definition.label}</h2>
 							<span
 								class="badge {page.status === 'published' ? 'badge--published' : 'badge--draft'}"
+								>{page.status === 'published'
+									? 'Tayang'
+									: page.hasPublishedVersion
+										? 'Ada draf baru'
+										: 'Draf'}</span
 							>
-								{page.status === 'published' ? 'Tayang' : 'Draf'}
-							</span>
 						</div>
-						<h2 class="display-md mt-2 text-heading">{pageTitle(page)}</h2>
-						<p class="body-copy mt-2 max-w-2xl">
-							{definition?.description ?? 'Konten halaman publik.'}
-						</p>
-						<p class="mt-3 text-xs text-muted">Terakhir diperbarui: {updatedLabel(page)}</p>
+						<p class="mt-1 text-sm leading-relaxed text-body">{task.hint}</p>
+						<div class="mt-1 flex flex-wrap items-center gap-x-4 text-sm text-muted">
+							<span class="text-xs">Diubah {updatedLabel(page)}</span>
+							{#if page.status === 'published' || page.hasPublishedVersion}
+								<a
+									href={localeHref('id', definition.path)}
+									class="inline-flex min-h-8 items-center gap-1 underline underline-offset-4"
+									aria-label={'Lihat ' + definition.label + ' di situs'}
+									>Lihat di situs<Icon name="external" class="size-3.5" /></a
+								>
+							{/if}
+							{#if page.slug === 'area' || page.slug === 'galeri'}
+								<a
+									class="inline-flex min-h-8 items-center gap-1 font-medium text-heading underline underline-offset-4"
+									href={page.slug === 'area' ? resolve('admin/areas') : resolve('admin/gallery')}
+									>{page.slug === 'area' ? 'Kelola daftar area' : 'Kelola foto galeri'}</a
+								>
+							{/if}
+						</div>
 					</div>
-
-					<div class="flex flex-wrap items-center gap-2 lg:flex-col lg:items-end">
-						{#if page.slug === 'beranda'}
-							<a href={resolve('admin/home')} class="btn btn--primary btn--sm">
-								<Icon name="file" class="h-3.5 w-3.5" />
-								Edit beranda
-							</a>
-						{:else}
-							<a href={resolve(`admin/pages/${page.slug}`)} class="btn btn--primary btn--sm">
-								<Icon name="file" class="h-3.5 w-3.5" />
-								Edit halaman
-							</a>
-						{/if}
-						{#if page.status === 'published' && definition}
-							<a href={localeHref('id', definition.path)} class="btn btn--outline btn--sm">
-								Lihat halaman
-								<Icon name="external" class="h-3.5 w-3.5" />
-							</a>
-						{/if}
-					</div>
-				</div>
-			</article>
+					<a
+						href={page.slug === 'beranda'
+							? resolve('admin/home')
+							: resolve(`admin/pages/${page.slug}`)}
+						class="btn btn--outline btn--sm w-full shrink-0 justify-between text-sm tracking-normal normal-case sm:w-44"
+						>Ubah {definition.label}<Icon name="chevron-right" class="size-4" /></a
+					>
+				</section>
+			{/if}
 		{/each}
-	</div>
-
-	<div class="surface flex items-start gap-4 p-5">
-		<Icon name="info" class="mt-0.5 h-5 w-5 shrink-0 text-gold-dark/70" />
-		<p class="max-w-3xl text-sm leading-relaxed text-muted">
-			Beranda, Sejarah, Panduan, Area, dan Galeri sudah bisa diedit. Konten Virtual Tour dan foto
-			galeri masih menunggu tahap berikutnya.
-		</p>
 	</div>
 </div>

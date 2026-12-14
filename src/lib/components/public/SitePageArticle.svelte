@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import ArticleText from './ArticleText.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import type { Locale } from '#lib/i18n/locales.ts';
 	import type { SitePageView } from '#lib/types/site-page.ts';
@@ -32,13 +33,6 @@
 			timeZone: 'Asia/Makassar'
 		}).format(new Date(page.updatedAt))
 	);
-
-	function paragraphs(body: string): string[] {
-		return body
-			.split(/\n{2,}/)
-			.map((item) => item.trim())
-			.filter(Boolean);
-	}
 </script>
 
 <section class="section section--paper">
@@ -88,20 +82,10 @@
 							class="scroll-mt-28 border-t border-charcoal/12 pt-8 first:border-t-0 first:pt-0"
 						>
 							<h2 class="display-md text-navy">{block.heading}</h2>
-							<div class="mt-5 flex flex-col gap-4">
-								{#each paragraphs(block.body) as paragraph, paragraphIndex (paragraphIndex)}
-									<p class="body-copy whitespace-pre-line">{paragraph}</p>
-								{/each}
-							</div>
+							<div class="body-copy mt-5"><ArticleText value={block.body} /></div>
 						</section>
 					{:else if block.type === 'paragraph'}
-						<div class="my-5 flex flex-col gap-4">
-							{#each paragraphs(block.body) as paragraph, i (i)}<p
-									class="body-copy whitespace-pre-line"
-								>
-									{paragraph}
-								</p>{/each}
-						</div>
+						<div class="body-copy my-5"><ArticleText value={block.body} /></div>
 					{:else if block.type === 'quote'}
 						<blockquote
 							class="my-10 border-l-2 border-gold-dark/50 pl-5 font-display text-2xl leading-snug text-navy italic sm:pl-7 sm:text-3xl"

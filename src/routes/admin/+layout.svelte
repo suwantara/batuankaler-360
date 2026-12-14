@@ -240,7 +240,7 @@
 				</div>
 			</header>
 
-			{#if !['/admin/pages/sejarah', '/admin/pages/panduan'].includes(page.url.pathname)}
+			{#if !page.url.pathname.startsWith('/admin/pages') && page.url.pathname !== '/admin/home'}
 				<div
 					class="sticky top-[3.75rem] z-20 border-b border-charcoal/10 bg-paper px-4 py-2 sm:px-6 lg:px-10"
 				>

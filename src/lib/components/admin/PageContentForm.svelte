@@ -66,7 +66,7 @@
 		kind === 'index'
 			? 'Setiap bagian menjadi satu baris area bernomor.'
 			: kind === 'gallery'
-				? 'Setiap bagian menjadi satu kartu dokumentasi.'
+				? 'Teks ini hanya tampil bila belum ada foto galeri yang tayang.'
 				: 'Susun konten sebagai bagian-bagian yang berurutan. Kutipan dan sumber opsional.'
 	);
 	const addLabel = $derived(
@@ -151,7 +151,7 @@
 	<section class="surface p-5 sm:p-6">
 		<div class="flex items-baseline gap-3 border-b border-charcoal/10 pb-4">
 			<span class="font-display text-lg leading-none text-gold-dark">01</span>
-			<h2 class="title-sm text-heading">Publikasi &amp; metadata</h2>
+			<h2 class="title-sm text-heading">Judul dan pengantar</h2>
 		</div>
 
 		<div class="mt-5 max-w-md">
@@ -170,27 +170,26 @@
 			</label>
 		</div>
 
-		<div class="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-10">
+		<div class="mt-6 grid gap-5">
 			<div>
 				<h3 class="meta text-gold-dark">Bahasa Indonesia</h3>
 				<div class="mt-4 flex flex-col gap-4">
 					<VisitField
 						name="eyebrowId"
-						label="Eyebrow (ID)"
+						label="Teks kecil di atas judul"
 						bind:value={form.eyebrowId}
 						error={errors.eyebrowId}
-						placeholder="Sejarah"
+						placeholder={kind === 'index' ? 'Area' : 'Galeri'}
 					/>
 					<VisitField
 						name="titleId"
-						label="Judul (ID)"
+						label="Judul halaman"
 						bind:value={form.titleId}
 						error={errors.titleId}
-						placeholder="Sejarah dan konteks kawasan."
 					/>
 					<VisitField
 						name="descriptionId"
-						label="Deskripsi (ID)"
+						label="Paragraf pembuka"
 						bind:value={form.descriptionId}
 						error={errors.descriptionId}
 						multiline
@@ -199,7 +198,7 @@
 					/>
 					<VisitField
 						name="verificationNoteId"
-						label="Catatan verifikasi (ID)"
+						label="Catatan untuk pengunjung"
 						bind:value={form.verificationNoteId}
 						error={errors.verificationNoteId}
 						placeholder="Contoh: Konten telah diverifikasi pengelola, November 2026."
@@ -207,22 +206,29 @@
 				</div>
 			</div>
 
-			<div class="border-t border-charcoal/10 pt-8 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-10">
-				<h3 class="meta text-gold-dark">English</h3>
+			<details
+				open={!!(
+					errors.titleEn ||
+					errors.eyebrowEn ||
+					errors.descriptionEn ||
+					errors.verificationNoteEn
+				)}
+			>
+				<summary class="cursor-pointer font-medium text-heading"
+					>Terjemahan Inggris (opsional)</summary
+				>
 				<div class="mt-4 flex flex-col gap-4">
 					<VisitField
 						name="eyebrowEn"
-						label="Eyebrow (EN)"
+						label="Label above the title"
 						bind:value={form.eyebrowEn}
 						error={errors.eyebrowEn}
-						placeholder="History"
 					/>
 					<VisitField
 						name="titleEn"
 						label="Title (EN)"
 						bind:value={form.titleEn}
 						error={errors.titleEn}
-						placeholder="History and context of the grounds."
 					/>
 					<VisitField
 						name="descriptionEn"
@@ -241,155 +247,159 @@
 						placeholder="Example: Content verified by the management, November 2026."
 					/>
 				</div>
-			</div>
+			</details>
 		</div>
 	</section>
 
-	<section class="surface p-5 sm:p-6">
-		<div class="flex items-baseline gap-3 border-b border-charcoal/10 pb-4">
-			<span class="font-display text-lg leading-none text-gold-dark">02</span>
-			<div>
-				<h2 class="title-sm text-heading">{sectionTitle}</h2>
-				<p class="field-help">{sectionDescription}</p>
-			</div>
-		</div>
+	{#if kind !== 'index'}<details class="surface" open={!!blockError}>
+			<summary class="cursor-pointer p-5 text-sm font-semibold text-heading"
+				>Teks cadangan saat galeri kosong</summary
+			>
+			<section class="px-5 pb-5">
+				<div class="flex items-baseline gap-3 border-b border-charcoal/10 pb-4">
+					<span class="font-display text-lg leading-none text-gold-dark">02</span>
+					<div>
+						<h2 class="title-sm text-heading">{sectionTitle}</h2>
+						<p class="field-help">{sectionDescription}</p>
+					</div>
+				</div>
 
-		{#if blockError}
-			<div class="alert alert--error mt-4" role="alert">
-				Periksa bagian artikel: {blockError}
-			</div>
-		{/if}
+				{#if blockError}
+					<div class="alert alert--error mt-4" role="alert">
+						Periksa bagian artikel: {blockError}
+					</div>
+				{/if}
 
-		{#if form.blocks.length === 0}
-			<div class="surface surface--sand mt-5 flex flex-col items-center px-5 py-10 text-center">
-				<Icon name="file" class="h-6 w-6 text-heading/25" />
-				<p class="mt-3 text-sm text-muted">{emptyLabel}</p>
-				<button type="button" class="btn btn--outline btn--sm mt-4" onclick={addBlock}>
-					<Icon name="plus" class="h-3.5 w-3.5" />
-					{addLabel}
-				</button>
-			</div>
-		{:else}
-			<div class="mt-5 flex flex-col gap-4">
-				{#each form.blocks as block, index (block.key)}
-					<article class="surface--sand rounded-md border border-heading/10 p-4 sm:p-5">
-						<div class="flex flex-wrap items-center justify-between gap-3">
-							<div class="flex flex-wrap items-center gap-2">
-								<span class="meta text-[0.65rem] text-muted">
-									{itemLabel}
-									{String(index + 1).padStart(2, '0')}
-								</span>
-								{#if block.type === 'photo'}<span class="badge badge--quiet">Foto</span>
-								{:else if block.type === 'editor'}<span class="badge badge--draft"
-										>Catatan internal · Tidak ditayangkan</span
-									>
-								{:else if kind === 'article'}
-									<select
-										class="field-input mt-0 min-h-9 w-auto py-1 text-xs"
-										bind:value={block.type}
-									>
-										<option value="section">Bagian artikel</option>
-										<option value="quote">Kutipan</option>
-										<option value="source">Sumber</option>
-									</select>
-								{:else}
-									<span class="badge badge--quiet">{itemLabel}</span>
+				{#if form.blocks.length === 0}
+					<div class="surface surface--sand mt-5 flex flex-col items-center px-5 py-10 text-center">
+						<Icon name="file" class="h-6 w-6 text-heading/25" />
+						<p class="mt-3 text-sm text-muted">{emptyLabel}</p>
+						<button type="button" class="btn btn--outline btn--sm mt-4" onclick={addBlock}>
+							<Icon name="plus" class="h-3.5 w-3.5" />
+							{addLabel}
+						</button>
+					</div>
+				{:else}
+					<div class="mt-5 flex flex-col gap-4">
+						{#each form.blocks as block, index (block.key)}
+							<article class="surface--sand rounded-md border border-heading/10 p-4 sm:p-5">
+								<div class="flex flex-wrap items-center justify-between gap-3">
+									<div class="flex flex-wrap items-center gap-2">
+										<span class="meta text-[0.65rem] text-muted">
+											{itemLabel}
+											{String(index + 1).padStart(2, '0')}
+										</span>
+										{#if block.type === 'photo'}<span class="badge badge--quiet">Foto</span>
+										{:else if block.type === 'editor'}<span class="badge badge--draft"
+												>Catatan internal · Tidak ditayangkan</span
+											>
+										{:else if kind === 'article'}
+											<select
+												class="field-input mt-0 min-h-9 w-auto py-1 text-xs"
+												bind:value={block.type}
+											>
+												<option value="section">Bagian artikel</option>
+												<option value="quote">Kutipan</option>
+												<option value="source">Sumber</option>
+											</select>
+										{:else}
+											<span class="badge badge--quiet">{itemLabel}</span>
+										{/if}
+									</div>
+
+									<div class="flex items-center gap-1">
+										<button
+											type="button"
+											class="flex h-9 w-9 items-center justify-center rounded-full border border-line/15 text-heading transition-colors hover:border-gold-dark hover:text-gold-dark disabled:cursor-not-allowed disabled:opacity-35"
+											disabled={index === 0}
+											onclick={() => moveBlock(index, -1)}
+											aria-label="Naikkan bagian"
+											title="Naikkan bagian"
+										>
+											<Icon name="chevron-up" class="h-4 w-4" />
+										</button>
+										<button
+											type="button"
+											class="flex h-9 w-9 items-center justify-center rounded-full border border-line/15 text-heading transition-colors hover:border-gold-dark hover:text-gold-dark disabled:cursor-not-allowed disabled:opacity-35"
+											disabled={index === form.blocks.length - 1}
+											onclick={() => moveBlock(index, 1)}
+											aria-label="Turunkan bagian"
+											title="Turunkan bagian"
+										>
+											<Icon name="chevron-down" class="h-4 w-4" />
+										</button>
+										<button
+											type="button"
+											class="flex h-9 w-9 items-center justify-center rounded-full border border-danger/25 text-danger transition-colors hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-35"
+											onclick={() => removeBlock(index)}
+											aria-label="Hapus bagian"
+											title="Hapus bagian"
+										>
+											<Icon name="trash" class="h-4 w-4" />
+										</button>
+									</div>
+								</div>
+
+								{#if block.type === 'photo' && block.id}
+									<img
+										class="mt-4 max-h-72 w-full object-contain"
+										src={resolve('/article-photo/[id]', { id: block.id })}
+										alt={block.headingId}
+										loading="lazy"
+									/>
 								{/if}
-							</div>
+								<div class="mt-4 grid gap-6 lg:grid-cols-2">
+									<div>
+										<h3 class="meta text-gold-dark">Bahasa Indonesia</h3>
+										<div class="mt-3 flex flex-col gap-4">
+											<VisitField
+												name={`heading-${block.key}-id`}
+												label={`${headingLabel(block.type)} (ID)`}
+												bind:value={block.headingId}
+											/>
+											<VisitField
+												name={`body-${block.key}-id`}
+												label={`${bodyLabel(block.type)} (ID)`}
+												bind:value={block.bodyId}
+												multiline
+												rows={5}
+												hint={typeHint(block.type)}
+											/>
+										</div>
+									</div>
 
-							<div class="flex items-center gap-1">
-								<button
-									type="button"
-									class="flex h-9 w-9 items-center justify-center rounded-full border border-line/15 text-heading transition-colors hover:border-gold-dark hover:text-gold-dark disabled:cursor-not-allowed disabled:opacity-35"
-									disabled={index === 0}
-									onclick={() => moveBlock(index, -1)}
-									aria-label="Naikkan bagian"
-									title="Naikkan bagian"
-								>
-									<Icon name="chevron-up" class="h-4 w-4" />
-								</button>
-								<button
-									type="button"
-									class="flex h-9 w-9 items-center justify-center rounded-full border border-line/15 text-heading transition-colors hover:border-gold-dark hover:text-gold-dark disabled:cursor-not-allowed disabled:opacity-35"
-									disabled={index === form.blocks.length - 1}
-									onclick={() => moveBlock(index, 1)}
-									aria-label="Turunkan bagian"
-									title="Turunkan bagian"
-								>
-									<Icon name="chevron-down" class="h-4 w-4" />
-								</button>
-								<button
-									type="button"
-									class="flex h-9 w-9 items-center justify-center rounded-full border border-danger/25 text-danger transition-colors hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-35"
-									onclick={() => removeBlock(index)}
-									aria-label="Hapus bagian"
-									title="Hapus bagian"
-								>
-									<Icon name="trash" class="h-4 w-4" />
-								</button>
-							</div>
-						</div>
-
-						{#if block.type === 'photo' && block.id}
-							<img
-								class="mt-4 max-h-72 w-full object-contain"
-								src={resolve('/article-photo/[id]', { id: block.id })}
-								alt={block.headingId}
-								loading="lazy"
-							/>
-						{/if}
-						<div class="mt-4 grid gap-6 lg:grid-cols-2">
-							<div>
-								<h4 class="meta text-gold-dark">Bahasa Indonesia</h4>
-								<div class="mt-3 flex flex-col gap-4">
-									<VisitField
-										name={`heading-${block.key}-id`}
-										label={`${headingLabel(block.type)} (ID)`}
-										bind:value={block.headingId}
-									/>
-									<VisitField
-										name={`body-${block.key}-id`}
-										label={`${bodyLabel(block.type)} (ID)`}
-										bind:value={block.bodyId}
-										multiline
-										rows={5}
-										hint={typeHint(block.type)}
-									/>
+									<div
+										class="border-t border-charcoal/10 pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6"
+									>
+										<h3 class="meta text-gold-dark">English</h3>
+										<div class="mt-3 flex flex-col gap-4">
+											<VisitField
+												name={`heading-${block.key}-en`}
+												label={`${headingLabel(block.type)} (EN)`}
+												bind:value={block.headingEn}
+											/>
+											<VisitField
+												name={`body-${block.key}-en`}
+												label={`${bodyLabel(block.type)} (EN)`}
+												bind:value={block.bodyEn}
+												multiline
+												rows={5}
+												hint="If empty, the Indonesian version is used."
+											/>
+										</div>
+									</div>
 								</div>
-							</div>
+							</article>
+						{/each}
+					</div>
 
-							<div
-								class="border-t border-charcoal/10 pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6"
-							>
-								<h4 class="meta text-gold-dark">English</h4>
-								<div class="mt-3 flex flex-col gap-4">
-									<VisitField
-										name={`heading-${block.key}-en`}
-										label={`${headingLabel(block.type)} (EN)`}
-										bind:value={block.headingEn}
-									/>
-									<VisitField
-										name={`body-${block.key}-en`}
-										label={`${bodyLabel(block.type)} (EN)`}
-										bind:value={block.bodyEn}
-										multiline
-										rows={5}
-										hint="If empty, the Indonesian version is used."
-									/>
-								</div>
-							</div>
-						</div>
-					</article>
-				{/each}
-			</div>
-
-			<button type="button" class="btn btn--outline btn--sm mt-4" onclick={addBlock}>
-				<Icon name="plus" class="h-3.5 w-3.5" />
-				{addLabel}
-			</button>
-		{/if}
-	</section>
-
+					<button type="button" class="btn btn--outline btn--sm mt-4" onclick={addBlock}>
+						<Icon name="plus" class="h-3.5 w-3.5" />
+						{addLabel}
+					</button>
+				{/if}
+			</section>
+		</details>{/if}
 	<div class="flex flex-wrap items-center gap-4">
 		<button type="submit" class="btn btn--primary">
 			{revision ? (form.status === 'draft' ? 'Simpan draf' : 'Tayangkan revisi') : 'Simpan halaman'}

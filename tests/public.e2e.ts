@@ -426,24 +426,44 @@ test.describe('admin dashboard', () => {
 
 		await expect(page.getByRole('heading', { name: 'Halaman', exact: true })).toBeVisible();
 		await expect(page.getByText('Sejarah').first()).toBeVisible();
-		await page.getByRole('link', { name: 'Edit halaman' }).first().click();
+		await page.getByRole('link', { name: 'Ubah Sejarah' }).click();
 
-		await expect(page.getByRole('heading', { name: 'Artikel', exact: true })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Isi artikel', exact: true })).toBeVisible();
+		await expect(page.getByRole('textbox', { name: 'Isi tulisan' })).toHaveCount(0);
+		await page.getByRole('button', { name: 'Ubah judul dan pengantar' }).press('Enter');
+		await expect(page.getByLabel('Judul halaman')).toBeVisible();
+		await page.getByRole('button', { name: 'Tutup', exact: true }).click();
 		await page.getByRole('button', { name: 'Tambah bagian' }).first().click();
 
 		await page.getByRole('button', { name: 'Teks artikel', exact: true }).click();
-		await page.getByLabel('Subjudul (ID)').fill('Riwayat uji');
-		await page.getByLabel('Isi tulisan').fill('Paragraf pertama.\n\nParagraf kedua.');
+		await page.getByLabel('Judul bagian').fill('Riwayat uji');
+		const body = page.getByRole('textbox', { name: 'Isi tulisan' });
+		await body.click();
+		await page.keyboard.insertText('Paragraf pertama.');
+		await page.keyboard.press('Control+a');
+		await page.getByRole('button', { name: 'Tebal', exact: true }).click();
+		await page.keyboard.press('Control+i');
+		await page.keyboard.press('Control+u');
+		await expect(body.locator('strong em u')).toHaveText('Paragraf pertama.');
+		await page.keyboard.press('ArrowRight');
+		await page.keyboard.press('Enter');
+		await page.keyboard.insertText('Paragraf kedua.');
 		await page.getByRole('button', { name: 'Sisipkan gambar' }).click();
 		await page.getByLabel('Letak gambar').selectOption({ index: 1 });
 		await page.getByRole('button', { name: 'Lanjutkan' }).click();
 		await page
 			.getByLabel('Berkas gambar')
 			.setInputFiles('static/images/panoramas/scene-jaba-thumb.jpg');
-		await page.getByLabel('Deskripsi visual foto').fill('Gapura uji');
-		await page.getByLabel('Keterangan dan kredit foto').fill('Dokumentasi uji');
+		await page.getByLabel('Apa yang terlihat pada foto?').fill('Gapura uji');
+		await page.getByLabel('Keterangan dan sumber foto').fill('Dokumentasi uji');
+		await page.getByRole('button', { name: 'Tutup', exact: true }).click();
+		await page.getByRole('button', { name: /Ubah bagian .*Gapura uji/ }).click();
+		await expect(page.getByLabel('Keterangan dan sumber foto')).toHaveValue('Dokumentasi uji');
 		await page.getByRole('button', { name: 'Pratinjau', exact: true }).click();
 		const dialog = page.getByRole('dialog');
+		await expect(
+			dialog.locator('strong em u').filter({ hasText: 'Paragraf pertama.' })
+		).toBeVisible();
 		await expect(dialog.getByRole('img', { name: 'Gapura uji' })).toBeVisible();
 		await expect(dialog).toHaveText(
 			/Paragraf pertama\.[\s\S]*Dokumentasi uji[\s\S]*Paragraf kedua\./

@@ -1,3 +1,4 @@
+import { validArticleBody } from '#lib/article-text.ts';
 import { z } from 'zod';
 import type { Locale } from '#lib/i18n/locales.ts';
 import type {
@@ -22,11 +23,23 @@ export const sitePageBlockFormSchema = z
 		upload: z.literal(true).optional(),
 		galleryId: z.uuid().optional(),
 		headingId: text(300),
-		bodyId: text(20000),
+		bodyId: text(500000),
 		headingEn: text(300),
-		bodyEn: text(20000)
+		bodyEn: text(500000)
 	})
 	.superRefine((value, context) => {
+		for (const key of ['bodyId', 'bodyEn'] as const) {
+			const valid =
+				value.type === 'section' || value.type === 'paragraph'
+					? validArticleBody(value[key])
+					: value[key].length <= 20000;
+			if (!valid)
+				context.addIssue({
+					code: 'custom',
+					path: [key],
+					message: 'Periksa format teks dan batas 20.000 karakter.'
+				});
+		}
 		if (
 			(value.upload && value.galleryId) ||
 			((value.upload || value.galleryId) && value.type !== 'photo')
