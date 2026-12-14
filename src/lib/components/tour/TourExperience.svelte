@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { fly } from 'svelte/transition';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import PanoramaViewer from './PanoramaViewer.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { dictionary } from '#lib/i18n/dictionary.ts';
@@ -89,6 +91,7 @@
 	<div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
 		<div bind:this={viewerStage} class="fullscreen-stage relative min-w-0">
 			<PanoramaViewer
+				animateIntro
 				{scenes}
 				sceneId={activeSceneId}
 				{lang}
@@ -101,6 +104,7 @@
 				{@const indonesianBody =
 					lang === 'en' && infoHotspot.translations.en.body === infoHotspot.translations.id.body}
 				<div
+					in:fly={{ x: 16, duration: prefersReducedMotion.current ? 0 : 240 }}
 					class="surface absolute inset-x-3 bottom-24 z-30 p-5 shadow-2xl sm:inset-x-auto sm:top-4 sm:right-4 sm:bottom-auto sm:max-w-sm"
 					role="region"
 					aria-live="polite"

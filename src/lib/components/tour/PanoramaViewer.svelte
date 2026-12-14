@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { SvelteMap } from 'svelte/reactivity';
 	import type {
 		Hotspot as MarzipanoHotspot,
@@ -26,6 +27,7 @@
 		fullscreenTarget,
 		pickMode = false,
 		showInitialMarker = true,
+		animateIntro = false,
 		compact = false
 	}: {
 		scenes: TourScene[];
@@ -38,6 +40,7 @@
 		fullscreenTarget?: HTMLElement | null;
 		pickMode?: boolean;
 		showInitialMarker?: boolean;
+		animateIntro?: boolean;
 		compact?: boolean;
 	} = $props();
 
@@ -205,6 +208,13 @@
 			activeMarzipanoScene = startScene;
 			activeView = views.get(initialScene.id) ?? null;
 			activeSceneId = initialScene.id;
+			if (animateIntro && activeView && !prefersReducedMotion.current) {
+				activeView.setYaw(initialScene.initialView.yaw - 0.055);
+				startScene.lookTo(initialScene.initialView, {
+					transitionDuration: 900,
+					controlsInterrupt: true
+				});
+			}
 			loading = false;
 			ready = true;
 			onready?.({ captureThumbnail });
@@ -233,7 +243,7 @@
 		const nextScene = sceneInstances.get(targetId);
 		if (!nextScene) return;
 
-		viewer.switchScene(nextScene, { transitionDuration: 450 });
+		viewer.switchScene(nextScene, { transitionDuration: prefersReducedMotion.current ? 0 : 450 });
 		activeSceneId = targetId;
 		activeMarzipanoScene = nextScene;
 		activeView = views.get(targetId) ?? null;
@@ -246,13 +256,23 @@
 		activeView.setFov(nextFov);
 	}
 
+	function moveCamera(target: { yaw: number; pitch: number; fov: number }, duration: number): void {
+		if (prefersReducedMotion.current) {
+			activeView?.setYaw(target.yaw);
+			activeView?.setPitch(target.pitch);
+			activeView?.setFov(target.fov);
+			return;
+		}
+		activeMarzipanoScene?.lookTo(target, { transitionDuration: duration, controlsInterrupt: true });
+	}
+
 	function resetView(): void {
 		if (!activeMarzipanoScene) return;
 
 		const scene = scenes.find((item) => item.id === activeSceneId);
 		if (!scene) return;
 
-		activeMarzipanoScene.lookTo(scene.initialView, 600);
+		moveCamera(scene.initialView, 600);
 	}
 
 	function placePickMarker(coords: { yaw: number; pitch: number }): void {
@@ -316,16 +336,16 @@
 
 		switch (event.key) {
 			case 'ArrowLeft':
-				scene.lookTo({ yaw: view.yaw() - step, pitch: view.pitch(), fov: view.fov() }, 160);
+				moveCamera({ yaw: view.yaw() - step, pitch: view.pitch(), fov: view.fov() }, 160);
 				break;
 			case 'ArrowRight':
-				scene.lookTo({ yaw: view.yaw() + step, pitch: view.pitch(), fov: view.fov() }, 160);
+				moveCamera({ yaw: view.yaw() + step, pitch: view.pitch(), fov: view.fov() }, 160);
 				break;
 			case 'ArrowUp':
-				scene.lookTo({ yaw: view.yaw(), pitch: pitch(step), fov: view.fov() }, 160);
+				moveCamera({ yaw: view.yaw(), pitch: pitch(step), fov: view.fov() }, 160);
 				break;
 			case 'ArrowDown':
-				scene.lookTo({ yaw: view.yaw(), pitch: pitch(-step), fov: view.fov() }, 160);
+				moveCamera({ yaw: view.yaw(), pitch: pitch(-step), fov: view.fov() }, 160);
 				break;
 			case '+':
 			case '=':
@@ -465,7 +485,7 @@
 
 	{#if showHint && !pickMode && !loading && !error}
 		<div
-			class="absolute inset-x-3 bottom-24 z-30 sm:inset-x-auto sm:right-4 sm:bottom-24 sm:left-auto sm:w-80"
+			class="absolute inset-x-3 top-12 z-30 sm:inset-x-auto sm:top-auto sm:right-4 sm:bottom-24 sm:left-auto sm:w-80"
 		>
 			<div class="surface relative p-4 pr-12 shadow-2xl">
 				<button

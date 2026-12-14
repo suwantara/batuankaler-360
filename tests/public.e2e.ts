@@ -143,7 +143,9 @@ test.describe('public website', () => {
 
 	test('lists published areas and opens an area detail', async ({ page }) => {
 		await page.goto('/id/area');
-		await expect(page.getByRole('heading', { level: 1 })).toContainText('Mengenal area');
+		await expect(page.getByRole('heading', { level: 1 })).toContainText(
+			'Tiga bagian, satu alur kunjungan.'
+		);
 
 		const areaLink = page.getByRole('link', { name: /Jaba Pura/ }).first();
 		await expect(areaLink).toHaveAttribute('href', /\/id\/area\/jaba-pura/);

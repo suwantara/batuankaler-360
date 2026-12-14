@@ -17,7 +17,7 @@
 	const innerClass = $derived(variant === 1 ? 'border-navy/15' : 'border-ivory/15');
 </script>
 
-<figure class="group">
+<figure data-reveal data-index={index} class="group">
 	<div class="relative aspect-[4/5] overflow-hidden border {plateClass}">
 		<div class="absolute inset-3 border {innerClass}"></div>
 

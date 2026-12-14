@@ -39,7 +39,7 @@ export function createHotspotElement({ label, type, onClick }: HotspotElementOpt
 
 		// Navigasi antar scene diberi jeda singkat agar animasi klik terlihat
 		// sebelum crossfade panorama berjalan.
-		if (type === 'navigation') {
+		if (type === 'navigation' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
 			window.setTimeout(onClick, 340);
 		} else {
 			onClick();

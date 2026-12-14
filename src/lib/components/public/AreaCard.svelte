@@ -38,6 +38,8 @@
 </script>
 
 <a
+	data-reveal
+	data-index={index}
 	{href}
 	class="group grid gap-3 border-t px-1 py-6 transition-colors sm:grid-cols-[3.5rem_1fr_2.5rem] sm:items-start sm:gap-6 sm:py-7 {toneClasses.row}"
 >

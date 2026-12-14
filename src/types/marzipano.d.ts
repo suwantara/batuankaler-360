@@ -30,7 +30,10 @@ declare module 'marzipano' {
 
 	export interface Scene {
 		switchTo(options?: { transitionDuration?: number }): void;
-		lookTo(params: { yaw: number; pitch: number; fov: number }, transitionDuration?: number): void;
+		lookTo(
+			params: { yaw: number; pitch: number; fov: number },
+			options?: { transitionDuration?: number; controlsInterrupt?: boolean }
+		): void;
 		hotspotContainer(): HotspotContainer;
 	}
 

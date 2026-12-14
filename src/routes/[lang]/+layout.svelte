@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import SiteFooter from '#lib/components/public/SiteFooter.svelte';
 	import SiteHeader from '#lib/components/public/SiteHeader.svelte';
 	import { dictionary } from '#lib/i18n/dictionary.ts';
@@ -7,6 +9,30 @@
 	let { data, children }: LayoutProps = $props();
 
 	const content = $derived(dictionary[data.lang]);
+
+	let main: HTMLElement;
+	$effect(() => {
+		const path = page.url.pathname;
+		if (
+			!path ||
+			prefersReducedMotion.current ||
+			!main.querySelector('[data-reveal], [data-parallax]')
+		)
+			return;
+		let disposed = false;
+		let cleanup: (() => void) | undefined;
+		void import('#lib/components/public/scroll-motion.ts')
+			.then(({ animateSections }) => {
+				if (!disposed) cleanup = animateSections(main);
+			})
+			.catch(() => {
+				/* Content remains readable if the optional animation chunk is unavailable. */
+			});
+		return () => {
+			disposed = true;
+			cleanup?.();
+		};
+	});
 </script>
 
 <a
@@ -19,7 +45,7 @@
 <div lang={data.lang} class="flex min-h-dvh flex-col">
 	<SiteHeader lang={data.lang} />
 
-	<main id="main-content" class="flex-1">
+	<main bind:this={main} id="main-content" class="flex-1">
 		{@render children()}
 	</main>
 

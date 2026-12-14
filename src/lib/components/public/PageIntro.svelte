@@ -3,7 +3,7 @@
 		$props();
 </script>
 
-<header class="relative overflow-hidden border-b border-charcoal/10 bg-ivory">
+<header class="page-intro relative overflow-hidden border-b border-charcoal/10 bg-ivory">
 	<div
 		class="pointer-events-none absolute -top-10 right-4 hidden font-display text-[16rem] leading-none text-navy/[0.035] select-none lg:block"
 		aria-hidden="true"

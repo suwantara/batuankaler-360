@@ -36,7 +36,7 @@
 />
 
 <!-- Hero -->
-<section class="dark-surface relative isolate overflow-hidden bg-navy-deep">
+<section class="home-hero dark-surface relative isolate overflow-hidden bg-navy-deep">
 	<img
 		src={data.homeMedia.heroBackgroundPath}
 		alt=""
@@ -49,7 +49,7 @@
 	<div
 		class="container-page relative grid min-h-[34rem] gap-12 py-16 sm:py-20 lg:min-h-[44rem] lg:grid-cols-[1.06fr_0.74fr] lg:items-center lg:py-24"
 	>
-		<div class="max-w-3xl">
+		<div class="hero-copy max-w-3xl">
 			<p class="eyebrow">{hero.eyebrow}</p>
 
 			<h1 class="display-hero mt-6 text-ivory">
@@ -85,7 +85,7 @@
 			</dl>
 		</div>
 
-		<div class="relative hidden lg:block">
+		<div class="hero-plate relative hidden lg:block">
 			<div
 				class="arch-frame frame-inset relative ml-auto w-full max-w-[24rem] border border-ivory/15 bg-navy"
 			>
@@ -136,7 +136,7 @@
 	<div class="container-page grid gap-12 lg:grid-cols-[0.82fr_1.18fr] lg:gap-20">
 		<div class="lg:sticky lg:top-28 lg:self-start">
 			<p class="eyebrow">{home.intro.eyebrow}</p>
-			<h2 class="display-xl mt-6 text-navy">{home.intro.title}</h2>
+			<h2 data-reveal class="display-xl mt-6 text-navy">{home.intro.title}</h2>
 			<Ornament class="mt-8 h-3 w-44 text-gold-dark/45" />
 		</div>
 
@@ -172,7 +172,7 @@
 	<div class="container-page relative grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
 		<div class="max-w-xl">
 			<p class="eyebrow">{home.tour.eyebrow}</p>
-			<h2 class="display-xl mt-6 text-ivory">{home.tour.title}</h2>
+			<h2 data-reveal class="display-xl mt-6 text-ivory">{home.tour.title}</h2>
 			<p class="mt-6 text-base leading-relaxed text-ivory/60">{home.tour.body}</p>
 			<div class="mt-8">
 				<ArrowLink href={href('/tour')} label={content.actions.exploreTour} tone="light" />
@@ -186,11 +186,12 @@
 				class="group relative block overflow-hidden border border-ivory/15 bg-navy-deep"
 			>
 				<img
+					data-parallax
 					src={data.homeMedia.previewImagePath}
 					alt={home.tour.previewLabel}
 					loading="lazy"
 					decoding="async"
-					class="aspect-[16/10] w-full object-cover opacity-90 transition duration-700 ease-out group-hover:scale-[1.025]"
+					class="aspect-[16/10] w-full object-cover opacity-90 transition-opacity duration-300 group-hover:opacity-100"
 				/>
 				<div
 					class="absolute inset-0 bg-gradient-to-t from-navy-deep/85 via-navy/10 to-transparent"
@@ -218,7 +219,7 @@
 	<div class="container-page grid gap-10 lg:grid-cols-[0.72fr_1.28fr] lg:gap-20">
 		<div>
 			<p class="eyebrow">{home.history.eyebrow}</p>
-			<h2 class="display-xl mt-6 text-navy">{home.history.title}</h2>
+			<h2 data-reveal class="display-xl mt-6 text-navy">{home.history.title}</h2>
 			<Ornament class="mt-8 h-3 w-40 text-gold-dark/45" />
 		</div>
 
@@ -302,7 +303,7 @@
 	<div class="container-page grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
 		<div>
 			<p class="eyebrow">{home.guide.eyebrow}</p>
-			<h2 class="display-xl mt-6 text-navy">{home.guide.title}</h2>
+			<h2 data-reveal class="display-xl mt-6 text-navy">{home.guide.title}</h2>
 			<p class="mt-6 max-w-md text-base leading-relaxed text-body">
 				{home.guide.body}
 			</p>

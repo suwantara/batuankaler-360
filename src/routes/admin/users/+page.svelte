@@ -70,7 +70,10 @@
 						aria-label={showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
 						aria-controls="new-user-password"
 					>
-						<Icon name={showPassword ? 'eye-off' : 'eye'} class="h-4 w-4" />
+						{#key showPassword}<Icon
+								name={showPassword ? 'eye-off' : 'eye'}
+								class="h-4 w-4"
+							/>{/key}
 					</button>
 				</div>
 				{#if form?.errors && 'password' in form.errors}<span class="field-error"

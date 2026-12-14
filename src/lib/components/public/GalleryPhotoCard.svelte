@@ -12,7 +12,7 @@
 	} = $props();
 </script>
 
-<figure class="group">
+<figure data-reveal data-index={index} class="group">
 	<!-- Klik foto membuka lightbox dengan navigasi sebelumnya/berikutnya. -->
 	<button
 		type="button"

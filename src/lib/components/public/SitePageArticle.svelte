@@ -81,13 +81,14 @@
 							id={`bagian-${index + 1}`}
 							class="scroll-mt-28 border-t border-charcoal/12 pt-8 first:border-t-0 first:pt-0"
 						>
-							<h2 class="display-md text-navy">{block.heading}</h2>
+							<h2 data-reveal class="display-md text-navy">{block.heading}</h2>
 							<div class="body-copy mt-5"><ArticleText value={block.body} /></div>
 						</section>
 					{:else if block.type === 'paragraph'}
 						<div class="body-copy my-5"><ArticleText value={block.body} /></div>
 					{:else if block.type === 'quote'}
 						<blockquote
+							data-reveal
 							class="my-10 border-l-2 border-gold-dark/50 pl-5 font-display text-2xl leading-snug text-navy italic sm:pl-7 sm:text-3xl"
 						>
 							<span class="whitespace-pre-line">{block.body}</span>
@@ -96,7 +97,7 @@
 							<p class="mt-2 text-right text-xs text-muted">{block.heading}</p>
 						{/if}
 					{:else if block.type === 'photo'}
-						<figure class="my-8">
+						<figure data-reveal class="my-8">
 							<a
 								href={resolve('/article-photo/[id]', { id: block.id })}
 								target="_blank"

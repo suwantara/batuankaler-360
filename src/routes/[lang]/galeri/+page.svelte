@@ -125,11 +125,11 @@
 	{#if lightboxIndex !== null}
 		{@const item = gallery[lightboxIndex]}
 		<figure class="flex max-h-[94dvh] flex-col items-center gap-4 p-4 sm:p-6">
-			<img
-				src={item.imagePath}
-				alt={item.title}
-				class="max-h-[74dvh] w-auto max-w-full rounded border border-ivory/20 object-contain"
-			/>
+			{#key item.imagePath}<img
+					src={item.imagePath}
+					alt={item.title}
+					class="max-h-[74dvh] w-auto max-w-full rounded border border-ivory/20 object-contain"
+				/>{/key}
 			<figcaption
 				class="flex w-full max-w-3xl flex-wrap items-center justify-between gap-4 text-ivory"
 			>
