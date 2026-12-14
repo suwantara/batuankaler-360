@@ -240,14 +240,15 @@
 				</div>
 			</header>
 
-			<div
-				class="sticky top-[3.75rem] z-20 border-b border-charcoal/10 bg-paper px-4 py-2 sm:px-6 lg:px-10"
-			>
-				<div class="mx-auto max-w-6xl">
-					<ContentWorkflow />
+			{#if !['/admin/pages/sejarah', '/admin/pages/panduan'].includes(page.url.pathname)}
+				<div
+					class="sticky top-[3.75rem] z-20 border-b border-charcoal/10 bg-paper px-4 py-2 sm:px-6 lg:px-10"
+				>
+					<div class="mx-auto max-w-6xl">
+						<ContentWorkflow />
+					</div>
 				</div>
-			</div>
-
+			{/if}
 			<main class="p-4 sm:p-6 lg:p-10">
 				<div class="mx-auto max-w-6xl">
 					{@render children()}

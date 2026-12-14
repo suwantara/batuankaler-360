@@ -163,3 +163,32 @@ export function saveGalleryImage(file: File, baseName: string): Promise<SavedIma
 export async function uploadedFileExists(publicFilePath: string): Promise<boolean> {
 	return objectExists(publicFilePath);
 }
+
+export function articleImageMime(bytes: Buffer): string | null {
+	try {
+		const info = imageSize(bytes);
+		const type = normalizeType(info.type);
+		if (!type || !info.width || !info.height) return null;
+		return contentTypeForFile('photo.' + type);
+	} catch {
+		return null;
+	}
+}
+
+export async function encodeArticlePhoto(file: File): Promise<string> {
+	if (!file.size || file.size > UPLOAD_LIMITS.gallery)
+		throw new ValidationError('Ukuran gambar harus antara 1 byte dan 10 MB.');
+	const ext = extensionFromName(file.name);
+	const bytes = Buffer.from(await file.arrayBuffer());
+	if (
+		!ext ||
+		!file.name.includes('.') ||
+		!file.type ||
+		file.type !== contentTypeForFile('photo.' + ext) ||
+		articleImageMime(bytes) !== file.type
+	)
+		throw new ValidationError(
+			'Berkas gambar tidak valid. Pilih JPG, PNG, atau WebP dengan ekstensi yang sesuai.'
+		);
+	return bytes.toString('base64');
+}

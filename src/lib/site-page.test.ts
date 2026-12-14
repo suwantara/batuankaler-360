@@ -85,7 +85,7 @@ describe('site page content', () => {
 		expect(result.success).toBe(true);
 	});
 
-	it('requires an existing photo, alt text and a caption', () => {
+	it('requires a photo source, alt text and a caption', () => {
 		const photo = {
 			type: 'photo',
 			id: crypto.randomUUID(),
@@ -95,6 +95,13 @@ describe('site page content', () => {
 		const valid = (block: unknown) =>
 			sitePageFormSchema.safeParse({ status: 'draft', blocks: [block] }).success;
 		expect(valid(photo)).toBe(true);
+		const upload = { ...photo, id: null, upload: true };
+		expect(valid(upload)).toBe(true);
+		expect(valid({ ...photo, id: null, galleryId: crypto.randomUUID() })).toBe(true);
+		expect(valid({ ...upload, galleryId: crypto.randomUUID() })).toBe(false);
+		expect(valid({ ...upload, type: 'section' })).toBe(false);
+		expect(valid({ type: 'paragraph', bodyId: 'Lanjutan artikel.' })).toBe(true);
+		expect(valid({ type: 'paragraph', bodyId: ' ' })).toBe(false);
 		expect(valid({ ...photo, id: null })).toBe(false);
 		expect(valid({ ...photo, headingId: ' ' })).toBe(false);
 		expect(valid({ ...photo, bodyId: '' })).toBe(false);

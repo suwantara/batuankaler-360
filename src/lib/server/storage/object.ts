@@ -1,4 +1,4 @@
-import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { AwsClient } from 'aws4fetch';
 import { StorageError } from '#lib/server/errors.ts';
@@ -336,4 +336,38 @@ export function resolveUploadedFile(relativePath: string): string | null {
 export function contentTypeForFile(filename: string): string {
 	const extension = filename.split('.').pop()?.toLowerCase();
 	return (extension && MIME_BY_EXTENSION[extension]) || 'application/octet-stream';
+}
+
+export async function readGalleryObject(publicPath: string, limit: number): Promise<Buffer> {
+	const local = localKeyFromPublicPath(publicPath);
+	const key = local ?? s3KeyFromPublicPath(publicPath);
+	if (!key?.startsWith('gallery/')) throw new StorageError('Foto galeri tidak tersedia.');
+	try {
+		if (local) {
+			const file = resolveLocalPath(local);
+			if ((await stat(file)).size > limit) throw new StorageError('Foto terlalu besar.');
+			return await readFile(file);
+		}
+		const config = s3Config();
+		const response = await s3Client(config).fetch(s3ObjectUrl(config, key), { method: 'GET' });
+		if (!response.ok || !response.body) throw new StorageError('Foto tidak tersedia.');
+		const reader = response.body.getReader();
+		const chunks: Uint8Array[] = [];
+		let size = 0;
+		while (true) {
+			const { value, done } = await reader.read();
+			if (done) break;
+			size += value.byteLength;
+			if (size > limit) {
+				await reader.cancel();
+				throw new StorageError('Foto terlalu besar.');
+			}
+			chunks.push(value);
+		}
+		return Buffer.concat(chunks);
+	} catch {
+		throw new StorageError(
+			'Foto galeri tidak dapat dibaca. Pilih foto lain atau unggah dari perangkat.'
+		);
+	}
 }

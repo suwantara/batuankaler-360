@@ -428,11 +428,28 @@ test.describe('admin dashboard', () => {
 		await expect(page.getByText('Sejarah').first()).toBeVisible();
 		await page.getByRole('link', { name: 'Edit halaman' }).first().click();
 
-		await expect(page.getByRole('heading', { name: 'Artikel' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Artikel', exact: true })).toBeVisible();
 		await page.getByRole('button', { name: 'Tambah bagian' }).first().click();
 
-		await expect(page.getByLabel('Subjudul (ID)').last()).toBeVisible();
-		await expect(page.getByRole('button', { name: /Simpan halaman|Simpan draf/ })).toBeVisible();
+		await page.getByRole('button', { name: 'Teks artikel', exact: true }).click();
+		await page.getByLabel('Subjudul (ID)').fill('Riwayat uji');
+		await page.getByLabel('Isi tulisan').fill('Paragraf pertama.\n\nParagraf kedua.');
+		await page.getByRole('button', { name: 'Sisipkan gambar' }).click();
+		await page.getByLabel('Letak gambar').selectOption({ index: 1 });
+		await page.getByRole('button', { name: 'Lanjutkan' }).click();
+		await page
+			.getByLabel('Berkas gambar')
+			.setInputFiles('static/images/panoramas/scene-jaba-thumb.jpg');
+		await page.getByLabel('Deskripsi visual foto').fill('Gapura uji');
+		await page.getByLabel('Keterangan dan kredit foto').fill('Dokumentasi uji');
+		await page.getByRole('button', { name: 'Pratinjau', exact: true }).click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByRole('img', { name: 'Gapura uji' })).toBeVisible();
+		await expect(dialog).toHaveText(
+			/Paragraf pertama\.[\s\S]*Dokumentasi uji[\s\S]*Paragraf kedua\./
+		);
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('button', { name: /Simpan perubahan|Simpan draf/ })).toBeVisible();
 	});
 
 	test('loads the visit information editor', async ({ page }) => {

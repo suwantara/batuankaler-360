@@ -94,6 +94,14 @@
 								{/each}
 							</div>
 						</section>
+					{:else if block.type === 'paragraph'}
+						<div class="my-5 flex flex-col gap-4">
+							{#each paragraphs(block.body) as paragraph, i (i)}<p
+									class="body-copy whitespace-pre-line"
+								>
+									{paragraph}
+								</p>{/each}
+						</div>
 					{:else if block.type === 'quote'}
 						<blockquote
 							class="my-10 border-l-2 border-gold-dark/50 pl-5 font-display text-2xl leading-snug text-navy italic sm:pl-7 sm:text-3xl"

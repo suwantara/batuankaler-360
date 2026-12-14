@@ -1,3 +1,7 @@
+import { encodeArticlePhoto } from '../storage/index.ts';
+import { readGalleryObject, contentTypeForFile } from '../storage/object.ts';
+import { getGalleryItemForAdmin } from './gallery.ts';
+import { UPLOAD_LIMITS } from '#lib/upload/limits.ts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
@@ -191,17 +195,43 @@ export async function getOrCreateSitePage(slug: string): Promise<SitePageAdmin> 
 export async function saveSitePage(
 	slug: string,
 	input: SitePageFormValues,
-	pageId: string
+	pageId: string,
+	uploads: ReadonlyMap<number, File> = new Map(),
+	version?: string
 ): Promise<SitePageAdmin> {
 	const current = await editablePage(slug);
-	if (current.id !== pageId)
+	if (current.id !== pageId || (version && version !== current.updatedAt.toISOString()))
 		throw new ConflictError('Versi halaman berubah. Muat ulang sebelum menyimpan.');
+	if (uploads.size !== input.blocks.filter((block) => block.upload).length)
+		throw new ValidationError('Jumlah berkas gambar tidak sesuai dengan artikel.');
 	const existingPhotos = new Set(
 		current.blocks.filter((block) => block.type === 'photo').map((block) => block.id)
 	);
-	for (const block of input.blocks) {
-		if ((block.type === 'photo') !== Boolean(block.id && existingPhotos.has(block.id)))
+	const photos = new Map<number, string>();
+	let size = 0;
+	for (const [index, block] of input.blocks.entries()) {
+		if (block.id && (block.type === 'photo') !== existingPhotos.has(block.id))
 			throw new ValidationError('Foto tidak sesuai dengan bagian artikel.');
+		if (block.type !== 'photo') continue;
+		if (getSitePageDefinition(slug)?.kind !== 'article')
+			throw new ValidationError('Gambar hanya tersedia untuk artikel.');
+		let file = uploads.get(index);
+		if (Boolean(file) !== Boolean(block.upload))
+			throw new ValidationError('Pilih kembali gambar pada bagian ' + (index + 1) + '.');
+		if (block.galleryId) {
+			const item = await getGalleryItemForAdmin(block.galleryId);
+			if (!item) throw new ValidationError('Foto tidak tersedia lagi di galeri.');
+			const bytes = await readGalleryObject(item.imagePath, UPLOAD_LIMITS.gallery);
+			file = new File([new Uint8Array(bytes)], item.imagePath.split('/').pop() ?? '', {
+				type: contentTypeForFile(item.imagePath)
+			});
+		}
+		if (file) {
+			size += file.size;
+			if (size > UPLOAD_LIMITS.original)
+				throw new ValidationError('Simpan maksimal 50 MB gambar baru dalam satu kali penyimpanan.');
+			photos.set(index, await encodeArticlePhoto(file));
+		}
 	}
 	const ids = input.blocks.flatMap((b) => (b.id ? [b.id] : []));
 	if (new Set(ids).size !== ids.length)
@@ -273,7 +303,12 @@ export async function saveSitePage(
 
 				await tx
 					.update(sitePageBlock)
-					.set({ type: block.type, sortOrder: index, updatedAt: new Date() })
+					.set({
+						type: block.type,
+						sortOrder: index,
+						imageBase64: photos.get(index),
+						updatedAt: new Date()
+					})
 					.where(and(eq(sitePageBlock.id, blockId), eq(sitePageBlock.pageId, current.id)));
 			} else {
 				const [created] = await tx
@@ -281,6 +316,7 @@ export async function saveSitePage(
 					.values({
 						pageId: current.id,
 						type: block.type,
+						imageBase64: photos.get(index),
 						sortOrder: index
 					})
 					.returning({ id: sitePageBlock.id });
@@ -447,8 +483,8 @@ export async function articlePhoto(id: string, admin: boolean): Promise<string |
 				eq(sitePageBlock.id, id),
 				eq(sitePageBlock.type, 'photo'),
 				admin
-					? inArray(sitePage.slug, ['sejarah', historyDraft])
-					: and(eq(sitePage.slug, 'sejarah'), eq(sitePage.status, 'published'))
+					? inArray(sitePage.slug, ['sejarah', 'panduan', historyDraft])
+					: and(inArray(sitePage.slug, ['sejarah', 'panduan']), eq(sitePage.status, 'published'))
 			)
 		);
 	return photo?.bytes ?? null;

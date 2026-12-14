@@ -9,7 +9,7 @@ import type {
 const text = (max: number) =>
 	z.string().trim().max(max, `Maksimal ${max} karakter.`).optional().default('');
 
-const blockTypeSchema = z.enum(['section', 'quote', 'source', 'photo', 'editor']);
+const blockTypeSchema = z.enum(['section', 'paragraph', 'quote', 'source', 'photo', 'editor']);
 
 export function isSitePageBlockType(value: string): value is SitePageBlockType {
 	return blockTypeSchema.safeParse(value).success;
@@ -19,13 +19,24 @@ export const sitePageBlockFormSchema = z
 	.object({
 		id: z.union([z.uuid(), z.null()]).optional().default(null),
 		type: blockTypeSchema,
+		upload: z.literal(true).optional(),
+		galleryId: z.uuid().optional(),
 		headingId: text(300),
 		bodyId: text(20000),
 		headingEn: text(300),
 		bodyEn: text(20000)
 	})
 	.superRefine((value, context) => {
-		if (value.type === 'photo' && !value.id)
+		if (
+			(value.upload && value.galleryId) ||
+			((value.upload || value.galleryId) && value.type !== 'photo')
+		)
+			context.addIssue({
+				code: 'custom',
+				path: ['galleryId'],
+				message: 'Pilih satu sumber untuk setiap gambar.'
+			});
+		if (value.type === 'photo' && !value.id && !value.upload && !value.galleryId)
 			context.addIssue({
 				code: 'custom',
 				path: ['id'],
@@ -50,7 +61,10 @@ export const sitePageBlockFormSchema = z
 		}
 
 		if (
-			(value.type === 'quote' || value.type === 'source' || value.type === 'editor') &&
+			(value.type === 'paragraph' ||
+				value.type === 'quote' ||
+				value.type === 'source' ||
+				value.type === 'editor') &&
 			value.bodyId.trim() === ''
 		) {
 			context.addIssue({

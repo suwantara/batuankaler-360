@@ -1,3 +1,4 @@
+import { listGalleryItemsForAdmin } from '#lib/server/services/gallery.ts';
 import { z } from 'zod';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { collectFieldErrors } from '#lib/schemas/scene.ts';
@@ -32,6 +33,7 @@ export const load: PageServerLoad = async ({ params }) => {
 
 	return {
 		page,
+		gallery: definition.kind === 'article' ? await listGalleryItemsForAdmin() : [],
 		definition,
 		values: sitePageFormValuesFromAdmin(page)
 	};
@@ -41,9 +43,17 @@ export const actions: Actions = {
 	save: async ({ params, request }) => {
 		requireDefinition(params.slug);
 
+		const form = await request.formData();
+		const uploads = new Map<number, File>();
+		for (const [key, value] of form) {
+			if (typeof value === 'string') continue;
+			if (!/^photo-(0|[1-9]\d?)$/.test(key) || uploads.has(Number(key.slice(6))))
+				error(400, 'Isian foto tidak valid.');
+			uploads.set(Number(key.slice(6)), value);
+		}
 		const parsed = z
 			.record(z.string(), z.string())
-			.safeParse(Object.fromEntries(await request.formData()));
+			.safeParse(Object.fromEntries([...form].filter(([, value]) => typeof value === 'string')));
 		if (!parsed.success) error(400, 'Isian halaman tidak valid.');
 		const raw = parsed.data;
 		const pageId = z.uuid().safeParse(raw.pageId);
@@ -58,7 +68,15 @@ export const actions: Actions = {
 		}
 
 		try {
-			const updated = await saveSitePage(params.slug, result.data, pageId.data);
+			const version = z.iso.datetime().optional().safeParse(raw.version);
+			if (!version.success) error(400, 'Versi artikel tidak valid.');
+			const updated = await saveSitePage(
+				params.slug,
+				result.data,
+				pageId.data,
+				uploads,
+				version.data
+			);
 
 			return {
 				success: true,
