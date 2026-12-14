@@ -40,7 +40,11 @@
 	/>
 	{#each [null, ...visible] as point (point?.id ?? 'new')}
 		<details class="surface p-5" open={form?.id === (point?.id ?? null)}>
-			<summary class="cursor-pointer text-heading">
+			<summary
+				class="cursor-pointer text-heading {point
+					? ''
+					: 'list-none [&::-webkit-details-marker]:hidden'}"
+			>
 				<strong
 					>{point
 						? (point.translations.find((t) => t.locale === 'id')?.title ?? point.id)
