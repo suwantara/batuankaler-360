@@ -32,7 +32,7 @@
 			values={data.values}
 		/>{/key}
 {:else}
-	<div class="mx-auto grid max-w-3xl gap-5">
+	<div class="grid gap-5">
 		<a
 			class="inline-flex min-h-11 w-fit items-center gap-2 text-sm text-heading underline"
 			href={resolve('admin/pages')}><Icon name="arrow-left" class="size-4" />Semua halaman</a

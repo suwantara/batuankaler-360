@@ -32,9 +32,12 @@
 	<title>Halaman | Admin Pura Batuan Kaler 360</title>
 </svelte:head>
 
-<div class="mx-auto max-w-4xl">
-	<h1 class="display-md text-heading">Halaman</h1>
-	<p class="body-copy mt-2 mb-6">Pilih halaman yang ingin Anda ubah.</p>
+<div class="flex flex-col gap-6">
+	<header>
+		<p class="eyebrow">Konten</p>
+		<h1 class="display-lg mt-4 text-heading">Halaman</h1>
+		<p class="body-copy mt-3 max-w-2xl">Pilih halaman yang ingin Anda ubah.</p>
+	</header>
 	<div class="surface divide-y divide-line/15">
 		{#each data.pages as page (page.id)}
 			{@const definition = definitionFor(page)}

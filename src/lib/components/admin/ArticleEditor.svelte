@@ -18,6 +18,7 @@
 	import ArticleText from '#lib/components/public/ArticleText.svelte';
 	import { articleBlocks, articleText, blockText, encodeBlocks } from '#lib/article-text.ts';
 	import ArticleGallery from './ArticleGallery.svelte';
+	import ConfirmDialog from './ConfirmDialog.svelte';
 
 	let {
 		page,
@@ -368,14 +369,26 @@
 	const dirty = $derived(
 		baseline !== JSON.stringify(payload()) || form.blocks.some((b) => !!b.file)
 	);
+	let leaveUrl = $state<URL | null>(null);
+	let allowLeave = false;
 	beforeNavigate((navigation) => {
-		if (!dirty && !saving) return;
-		if (
-			navigation.type === 'leave' ||
-			!window.confirm('Perubahan belum disimpan. Keluar dan buang perubahan?')
-		)
-			navigation.cancel();
+		if (allowLeave || (!dirty && !saving)) return;
+		navigation.cancel();
+		if (navigation.type === 'leave') return;
+		if (navigation.to?.url) {
+			leaveUrl = navigation.to.url;
+		}
 	});
+	function cancelLeave(): void {
+		leaveUrl = null;
+	}
+	function confirmLeave(): void {
+		const target = leaveUrl;
+		leaveUrl = null;
+		if (!target) return;
+		allowLeave = true;
+		window.location.assign(target.href);
+	}
 	function validate(): boolean {
 		const result = sitePageFormSchema.safeParse(payload());
 		if (result.success) return true;
@@ -441,7 +454,7 @@
 		if (!event.submitter) event.preventDefault();
 	}}
 >
-	<fieldset disabled={saving} class="mx-auto max-w-4xl min-w-0">
+	<fieldset disabled={saving} class="w-full min-w-0">
 		<legend class="sr-only">Sunting halaman {label}</legend>
 		<a
 			href={resolve('admin/pages')}
@@ -989,6 +1002,17 @@
 	</dialog>
 </form>
 <ArticleGallery bind:this={picker} {gallery} onchoose={selectGallery} />
+<ConfirmDialog
+	open={leaveUrl !== null}
+	title="Perubahan belum disimpan"
+	description={saving
+		? 'Penyimpanan masih berlangsung. Jika keluar sekarang, perubahan terakhir mungkin belum tersimpan.'
+		: 'Jika keluar sekarang, perubahan yang belum disimpan akan hilang.'}
+	cancelLabel="Tetap di halaman"
+	confirmLabel="Keluar dan buang"
+	oncancel={cancelLeave}
+	onconfirm={confirmLeave}
+/>
 <dialog
 	bind:this={preview}
 	aria-label="Pratinjau artikel"
