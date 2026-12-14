@@ -1,7 +1,15 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import Icon from '#lib/components/ui/Icon.svelte';
 	import { roles } from '#lib/schemas/users.ts';
 	import type { PageProps } from './$types';
 	let { data, form }: PageProps = $props();
+	let expanded = $derived(!!form?.errors);
+	let showPassword = $state(false);
+	let ready = $state(false);
+	onMount(() => {
+		ready = true;
+	});
 </script>
 
 <svelte:head><title>Pengguna | Admin</title></svelte:head>
@@ -17,24 +25,58 @@
 	{#if form}<p role="status" class="alert {form.success ? 'alert--success' : 'alert--error'}">
 			{form.message}
 		</p>{/if}
-	<details class="surface p-5" open={!!form?.errors}>
+	<details
+		inert={!ready}
+		ontoggle={(event) => {
+			if (!event.currentTarget.open) showPassword = false;
+		}}
+		class="surface p-5"
+		bind:open={expanded}
+	>
 		<summary class="title-sm cursor-pointer text-heading">Tambah akun</summary>
 		<form method="POST" action="?/create" class="mt-5 grid gap-4 sm:grid-cols-2">
-			{#each [{ name: 'name', label: 'Nama', type: 'text' }, { name: 'email', label: 'Email', type: 'email' }, { name: 'password', label: 'Kata sandi (12–128 karakter)', type: 'password' }] as field (field.name)}
+			{#each [{ name: 'name', label: 'Nama', type: 'text' }, { name: 'email', label: 'Email', type: 'email' }] as field (field.name)}
 				<label
 					><span class="field-label">{field.label}</span><input
 						class="field-input"
 						name={field.name}
 						type={field.type}
 						required
-						minlength={field.name === 'password' ? 12 : 2}
-						autocomplete={field.name === 'password' ? 'new-password' : 'off'}
+						minlength="2"
+						autocomplete="off"
 					/>
 					{#if form?.errors && Object.keys(form.errors).includes(field.name)}<span
 							class="field-error">{field.label} tidak valid.</span
 						>{/if}</label
 				>
 			{/each}
+			<div>
+				<label class="field-label" for="new-user-password">Kata sandi (12–128 karakter)</label>
+				<div class="relative mt-2">
+					<input
+						id="new-user-password"
+						type={showPassword ? 'text' : 'password'}
+						name="password"
+						autocomplete="new-password"
+						required
+						minlength="12"
+						maxlength="128"
+						class="field-input mt-0 pr-12"
+					/>
+					<button
+						type="button"
+						class="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-muted transition-colors hover:text-heading"
+						onclick={() => (showPassword = !showPassword)}
+						aria-label={showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
+						aria-controls="new-user-password"
+					>
+						<Icon name={showPassword ? 'eye-off' : 'eye'} class="h-4 w-4" />
+					</button>
+				</div>
+				{#if form?.errors && 'password' in form.errors}<span class="field-error"
+						>Kata sandi harus terdiri dari 12–128 karakter.</span
+					>{/if}
+			</div>
 			<label
 				><span class="field-label">Peran</span><select class="field-input" name="role"
 					>{#each roles as role (role)}<option>{role}</option>{/each}</select

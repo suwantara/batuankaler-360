@@ -69,3 +69,29 @@ test('account lifecycle and server permissions', async ({ page, browser, baseURL
 		await member.close();
 	}
 });
+
+test('toggles password visibility without submitting the account form', async ({ page }) => {
+	test.skip(
+		!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD,
+		'Admin credentials are not configured.'
+	);
+	await login(page, process.env.ADMIN_EMAIL!, process.env.ADMIN_PASSWORD!);
+	await page.waitForURL('**/admin/dashboard');
+	await page.goto('/admin/users');
+	const summary = page.getByText('Tambah akun');
+	await summary.click();
+	const field = page.getByLabel(/Kata sandi/);
+	const value = randomUUID();
+	await expect(field).toHaveAttribute('type', 'password');
+	await field.fill(value);
+	const reveal = page.getByRole('button', { name: 'Tampilkan sandi' });
+	await reveal.click();
+	await expect(field).toHaveAttribute('type', 'text');
+	await page.getByRole('button', { name: 'Sembunyikan sandi' }).click();
+	await expect(field).toHaveAttribute('type', 'password');
+	await reveal.click();
+	await summary.click();
+	await expect(field).toHaveAttribute('type', 'password');
+	await summary.click();
+	await expect(field).toHaveValue(value);
+});
