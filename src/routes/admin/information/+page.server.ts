@@ -38,6 +38,6 @@ export const actions: Actions = {
 				return fail(cause.status, { id: id.data, errors: { form: cause.message } });
 			throw cause;
 		}
-		redirect(303, '/admin/information');
+		redirect(303, '/admin/information?deleted=1');
 	}
 };

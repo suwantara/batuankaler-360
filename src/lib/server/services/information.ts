@@ -18,7 +18,15 @@ function queryPoints() {
 	return db.query.informationPoint.findMany({
 		with: {
 			translations: true,
-			placements: { columns: { id: true }, with: { scene: { columns: { slug: true } } } }
+			placements: {
+				columns: { id: true, sceneId: true, informationPointId: true },
+				with: {
+					scene: {
+						columns: { id: true, slug: true },
+						with: { translations: true }
+					}
+				}
+			}
 		},
 		orderBy: asc(informationPoint.createdAt)
 	});
