@@ -1,0 +1,1 @@
+ALTER TABLE "site_page_block" ADD COLUMN "image_base64" text;

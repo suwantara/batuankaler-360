@@ -85,6 +85,21 @@ describe('site page content', () => {
 		expect(result.success).toBe(true);
 	});
 
+	it('requires an existing photo, alt text and a caption', () => {
+		const photo = {
+			type: 'photo',
+			id: crypto.randomUUID(),
+			headingId: 'Gapura',
+			bodyId: 'Dokumentasi pura'
+		};
+		const valid = (block: unknown) =>
+			sitePageFormSchema.safeParse({ status: 'draft', blocks: [block] }).success;
+		expect(valid(photo)).toBe(true);
+		expect(valid({ ...photo, id: null })).toBe(false);
+		expect(valid({ ...photo, headingId: ' ' })).toBe(false);
+		expect(valid({ ...photo, bodyId: '' })).toBe(false);
+	});
+
 	it('rejects malformed block JSON', () => {
 		const result = sitePageFormSchema.safeParse({
 			status: 'draft',

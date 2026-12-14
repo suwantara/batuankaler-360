@@ -409,6 +409,15 @@ test.describe('admin dashboard', () => {
 		await expect(page.getByLabel('Gambar pratinjau virtual tour')).toBeVisible();
 	});
 
+	test('keeps history preview and private article images out of public sessions', async ({
+		request
+	}) => {
+		const preview = await request.get('/admin/pages/sejarah/preview', { maxRedirects: 0 });
+		expect(preview.status()).toBe(303);
+		expect(preview.headers().location).toContain('/admin/login');
+		const missing = await request.get('/article-photo/' + crypto.randomUUID());
+		expect(missing.status()).toBe(404);
+	});
 	test('loads the history page editor and adds an article block', async ({ page }) => {
 		test.skip(!adminEmail || !adminPassword, 'Admin credentials are not configured.');
 
@@ -422,8 +431,8 @@ test.describe('admin dashboard', () => {
 		await expect(page.getByRole('heading', { name: 'Artikel' })).toBeVisible();
 		await page.getByRole('button', { name: 'Tambah bagian' }).first().click();
 
-		await expect(page.getByLabel('Subjudul (ID)')).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Simpan halaman' })).toBeVisible();
+		await expect(page.getByLabel('Subjudul (ID)').last()).toBeVisible();
+		await expect(page.getByRole('button', { name: /Simpan halaman|Simpan draf/ })).toBeVisible();
 	});
 
 	test('loads the visit information editor', async ({ page }) => {

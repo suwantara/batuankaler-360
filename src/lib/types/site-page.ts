@@ -1,6 +1,6 @@
 import type { Locale } from '#lib/i18n/locales.ts';
 
-export type SitePageBlockType = 'section' | 'quote' | 'source';
+export type SitePageBlockType = 'section' | 'quote' | 'source' | 'photo' | 'editor';
 
 export interface SitePageBlockTranslation {
 	heading: string;
@@ -22,6 +22,7 @@ export interface SitePageTranslation {
 }
 
 export interface SitePageAdmin {
+	hasPublishedVersion: boolean;
 	id: string;
 	slug: string;
 	status: 'draft' | 'published';

@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
 	sitePage,
@@ -24,7 +24,17 @@ import type {
 	SitePageTranslation,
 	SitePageView
 } from '#lib/types/site-page.ts';
-import { NotFoundError, ValidationError } from '../errors.ts';
+import { ConflictError, NotFoundError, ValidationError } from '../errors.ts';
+
+const historyDraft = 'sejarah-draft';
+
+async function editablePage(slug: string): Promise<SitePageRow> {
+	if (slug === 'sejarah') {
+		const revision = await findSitePage(historyDraft);
+		if (revision?.status === 'draft') return revision;
+	}
+	return ensureSitePage(slug);
+}
 
 const emptyPageTranslation: SitePageTranslation = {
 	eyebrow: '',
@@ -44,6 +54,7 @@ async function findSitePage(slug: string) {
 		with: {
 			translations: true,
 			blocks: {
+				columns: { imageBase64: false },
 				with: { translations: true },
 				orderBy: [asc(sitePageBlock.sortOrder), asc(sitePageBlock.createdAt)]
 			}
@@ -91,7 +102,8 @@ function toAdminView(row: SitePageRow): SitePageAdmin {
 
 	return {
 		id: row.id,
-		slug: row.slug,
+		hasPublishedVersion: row.slug === historyDraft,
+		slug: row.slug === historyDraft ? 'sejarah' : row.slug,
 		status: row.status,
 		updatedAt: row.updatedAt.toISOString(),
 		translations: {
@@ -154,9 +166,11 @@ export async function listSitePagesForAdmin(): Promise<SitePageAdmin[]> {
 	}
 
 	const pages = await db.query.sitePage.findMany({
+		where: inArray(sitePage.slug, [...sitePageRegistry.map((def) => def.slug), historyDraft]),
 		with: {
 			translations: true,
 			blocks: {
+				columns: { imageBase64: false },
 				with: { translations: true },
 				orderBy: [asc(sitePageBlock.sortOrder), asc(sitePageBlock.createdAt)]
 			}
@@ -164,18 +178,34 @@ export async function listSitePagesForAdmin(): Promise<SitePageAdmin[]> {
 		orderBy: [asc(sitePage.sortOrder), asc(sitePage.slug)]
 	});
 
-	return pages.map(toAdminView);
+	const revision = pages.find((page) => page.slug === historyDraft && page.status === 'draft');
+	return pages
+		.filter((page) => page.slug !== historyDraft)
+		.map((page) => toAdminView(page.slug === 'sejarah' && revision ? revision : page));
 }
 
 export async function getOrCreateSitePage(slug: string): Promise<SitePageAdmin> {
-	return toAdminView(await ensureSitePage(slug));
+	return toAdminView(await editablePage(slug));
 }
 
 export async function saveSitePage(
 	slug: string,
-	input: SitePageFormValues
+	input: SitePageFormValues,
+	pageId: string
 ): Promise<SitePageAdmin> {
-	const current = await ensureSitePage(slug);
+	const current = await editablePage(slug);
+	if (current.id !== pageId)
+		throw new ConflictError('Versi halaman berubah. Muat ulang sebelum menyimpan.');
+	const existingPhotos = new Set(
+		current.blocks.filter((block) => block.type === 'photo').map((block) => block.id)
+	);
+	for (const block of input.blocks) {
+		if ((block.type === 'photo') !== Boolean(block.id && existingPhotos.has(block.id)))
+			throw new ValidationError('Foto tidak sesuai dengan bagian artikel.');
+	}
+	const ids = input.blocks.flatMap((b) => (b.id ? [b.id] : []));
+	if (new Set(ids).size !== ids.length)
+		throw new ValidationError('Bagian artikel tidak boleh berulang.');
 
 	if (
 		input.status === 'published' &&
@@ -188,9 +218,33 @@ export async function saveSitePage(
 	const keptBlockIds = new Set<string>();
 
 	await db.transaction(async (tx) => {
+		const [locked] = await tx
+			.select({ slug: sitePage.slug, updatedAt: sitePage.updatedAt })
+			.from(sitePage)
+			.where(eq(sitePage.id, current.id))
+			.for('update');
+		if (
+			!locked ||
+			locked.slug !== current.slug ||
+			locked.updatedAt.getTime() !== current.updatedAt.getTime()
+		)
+			throw new ConflictError('Versi halaman berubah. Muat ulang sebelum menyimpan.');
+		const publishRevision = current.slug === historyDraft && input.status === 'published';
+		if (publishRevision) {
+			const [previous] = await tx
+				.update(sitePage)
+				.set({ slug: 'sejarah-archive-' + crypto.randomUUID(), status: 'draft' })
+				.where(and(eq(sitePage.slug, slug), eq(sitePage.status, 'published')))
+				.returning({ id: sitePage.id });
+			if (!previous) throw new ConflictError('Versi tayang tidak ditemukan.');
+		}
 		await tx
 			.update(sitePage)
-			.set({ status: input.status, updatedAt: new Date() })
+			.set({
+				slug: publishRevision ? slug : current.slug,
+				status: input.status,
+				updatedAt: new Date()
+			})
 			.where(eq(sitePage.id, current.id));
 
 		for (const locale of locales) {
@@ -269,7 +323,7 @@ export async function saveSitePage(
 		}
 	});
 
-	return toAdminView(await requireSitePage(slug));
+	return toAdminView(await editablePage(slug));
 }
 
 type SitePageDataRow = Pick<SitePageRow, 'slug' | 'status' | 'updatedAt' | 'translations' | 'data'>;
@@ -369,14 +423,38 @@ export async function getPublishedSitePage(
 		with: {
 			translations: true,
 			blocks: {
+				columns: { imageBase64: false },
 				with: { translations: true },
 				orderBy: [asc(sitePageBlock.sortOrder), asc(sitePageBlock.createdAt)]
 			}
 		}
 	});
 
-	if (!page) return null;
+	return page ? articleView(page, locale) : null;
+}
 
+export async function getHistoryPreview(): Promise<SitePageView | null> {
+	return articleView(await editablePage('sejarah'), 'id');
+}
+
+export async function articlePhoto(id: string, admin: boolean): Promise<string | null> {
+	const [photo] = await db
+		.select({ bytes: sitePageBlock.imageBase64 })
+		.from(sitePageBlock)
+		.innerJoin(sitePage, eq(sitePage.id, sitePageBlock.pageId))
+		.where(
+			and(
+				eq(sitePageBlock.id, id),
+				eq(sitePageBlock.type, 'photo'),
+				admin
+					? inArray(sitePage.slug, ['sejarah', historyDraft])
+					: and(eq(sitePage.slug, 'sejarah'), eq(sitePage.status, 'published'))
+			)
+		);
+	return photo?.bytes ?? null;
+}
+
+function articleView(page: SitePageRow, locale: Locale): SitePageView | null {
 	const pageTranslations: Record<Locale, SitePageTranslation> = {
 		id: translationFor(page, 'id'),
 		en: translationFor(page, 'en')
@@ -387,6 +465,7 @@ export async function getPublishedSitePage(
 	let fallbackUsed = mergedPage.fallbackUsed;
 
 	for (const block of page.blocks) {
+		if (block.type === 'editor') continue;
 		const blockTranslations: Record<Locale, SitePageBlockTranslation> = {
 			id: blockTranslationFor(block, 'id'),
 			en: blockTranslationFor(block, 'en')

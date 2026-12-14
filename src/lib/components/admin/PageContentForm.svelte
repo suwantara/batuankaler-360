@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import type { SitePageKind } from '#lib/site-pages.ts';
 	import type { SitePageBlockFormValues, SitePageFormValues } from '#lib/schemas/site-page.ts';
@@ -8,11 +9,15 @@
 		values,
 		errors = {},
 		action,
+		pageId,
+		revision,
 		kind
 	}: {
 		values: SitePageFormValues;
 		errors?: Record<string, string>;
 		action: string;
+		pageId: string;
+		revision: boolean;
 		kind: SitePageKind;
 	} = $props();
 
@@ -106,6 +111,8 @@
 		if (kind === 'gallery') return 'Judul foto';
 		if (type === 'quote') return 'Judul kutipan (opsional)';
 		if (type === 'source') return 'Judul sumber (opsional)';
+		if (type === 'photo') return 'Deskripsi visual foto';
+		if (type === 'editor') return 'Catatan internal';
 		return 'Subjudul';
 	}
 
@@ -114,6 +121,8 @@
 		if (kind === 'gallery') return 'Keterangan foto';
 		if (type === 'quote') return 'Kutipan';
 		if (type === 'source') return 'Isi sumber';
+		if (type === 'photo') return 'Keterangan dan kredit foto';
+		if (type === 'editor') return 'Isi catatan';
 		return 'Isi bagian';
 	}
 
@@ -122,12 +131,18 @@
 		if (kind === 'gallery') return 'Tampil sebagai kartu dokumentasi.';
 		if (type === 'quote') return 'Tampil sebagai kutipan besar dengan garis emas.';
 		if (type === 'source') return 'Tampil sebagai catatan sumber di akhir artikel.';
+		if (type === 'photo') return 'Cantumkan asal foto dan nama fotografer jika diketahui.';
+		if (type === 'editor') return 'Hanya terlihat oleh pengelola.';
 		return 'Pisahkan paragraf dengan satu baris kosong.';
 	}
 </script>
 
 <form method="POST" {action} class="flex flex-col gap-5">
-	<input type="hidden" name="blocks" value={blocksPayload} />
+	<input type="hidden" name="pageId" value={pageId} /><input
+		type="hidden"
+		name="blocks"
+		value={blocksPayload}
+	/>
 
 	{#if errors.form}
 		<div class="alert alert--error" role="alert">{errors.form}</div>
@@ -146,7 +161,11 @@
 					<option value="draft">Draf</option>
 					<option value="published">Tayang</option>
 				</select>
-				<span class="field-help">Halaman hanya tampil di publik setelah status Tayang.</span>
+				<span class="field-help"
+					>{revision
+						? 'Simpan sebagai Draf selama peninjauan. Pilih Tayang untuk mengganti artikel lama.'
+						: 'Halaman hanya tampil di publik setelah status Tayang.'}</span
+				>
 				{#if errors.status}<p class="field-error">{errors.status}</p>{/if}
 			</label>
 		</div>
@@ -260,7 +279,11 @@
 									{itemLabel}
 									{String(index + 1).padStart(2, '0')}
 								</span>
-								{#if kind === 'article'}
+								{#if block.type === 'photo'}<span class="badge badge--quiet">Foto</span>
+								{:else if block.type === 'editor'}<span class="badge badge--draft"
+										>Catatan internal · Tidak ditayangkan</span
+									>
+								{:else if kind === 'article'}
 									<select
 										class="field-input mt-0 min-h-9 w-auto py-1 text-xs"
 										bind:value={block.type}
@@ -307,6 +330,14 @@
 							</div>
 						</div>
 
+						{#if block.type === 'photo' && block.id}
+							<img
+								class="mt-4 max-h-72 w-full object-contain"
+								src={resolve('/article-photo/[id]', { id: block.id })}
+								alt={block.headingId}
+								loading="lazy"
+							/>
+						{/if}
 						<div class="mt-4 grid gap-6 lg:grid-cols-2">
 							<div>
 								<h4 class="meta text-gold-dark">Bahasa Indonesia</h4>
@@ -361,7 +392,7 @@
 
 	<div class="flex flex-wrap items-center gap-4">
 		<button type="submit" class="btn btn--primary">
-			Simpan halaman
+			{revision ? (form.status === 'draft' ? 'Simpan draf' : 'Tayangkan revisi') : 'Simpan halaman'}
 			<Icon name="check" class="h-4 w-4" />
 		</button>
 	</div>

@@ -54,7 +54,16 @@
 			</div>
 
 			<div class="flex flex-wrap gap-2">
-				{#if status === 'published'}
+				{#if data.definition.slug === 'sejarah'}
+					<a
+						href={resolve('admin/pages/sejarah/preview')}
+						target="_blank"
+						rel="noopener"
+						class="btn btn--outline btn--sm"
+						>Pratinjau tersimpan <Icon name="external" class="h-3.5 w-3.5" /></a
+					>
+				{/if}
+				{#if status === 'published' || data.page.hasPublishedVersion}
 					<a href={localeHref('id', data.definition.path)} class="btn btn--outline btn--sm">
 						Lihat versi ID
 						<Icon name="external" class="h-3.5 w-3.5" />
@@ -72,19 +81,36 @@
 		</div>
 	</header>
 
+	{#if data.page.hasPublishedVersion}
+		<div class="alert alert--info">
+			Artikel lama tetap tayang. Simpan draf sebelum membuka pratinjau. Periksa jumlah arca,
+			rujukan, serta izin foto bersama pihak pura sebelum memilih Tayang.
+		</div>
+	{/if}
 	{#if form?.success}
 		<div class="alert alert--success" role="status">Halaman berhasil disimpan.</div>
 	{/if}
 
 	<div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
-		<PageContentForm {values} errors={form?.errors} action="?/save" kind={data.definition.kind} />
+		<PageContentForm
+			pageId={data.page.id}
+			revision={data.page.hasPublishedVersion}
+			{values}
+			errors={form?.errors}
+			action="?/save"
+			kind={data.definition.kind}
+		/>
 
 		<aside class="surface surface--dark h-fit p-6 xl:sticky xl:top-24">
 			<p class="meta text-[0.65rem] text-gold-light/60">Catatan pengisian</p>
 			<ul class="mt-5 flex flex-col gap-4 text-xs leading-relaxed text-ivory/55">
 				<li class="flex gap-3">
 					<span class="font-display text-sm text-gold-light/70">01</span>
-					<span>Status Draf menyembunyikan seluruh halaman dari publik.</span>
+					<span
+						>{data.page.hasPublishedVersion
+							? 'Draf ini terpisah dari naskah yang sedang tayang.'
+							: 'Status Draf menyembunyikan seluruh halaman dari publik.'}</span
+					>
 				</li>
 				<li class="flex gap-3">
 					<span class="font-display text-sm text-gold-light/70">02</span>

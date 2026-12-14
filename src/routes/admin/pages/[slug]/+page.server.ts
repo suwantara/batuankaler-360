@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { collectFieldErrors } from '#lib/schemas/scene.ts';
 import {
@@ -40,7 +41,13 @@ export const actions: Actions = {
 	save: async ({ params, request }) => {
 		requireDefinition(params.slug);
 
-		const raw = Object.fromEntries(await request.formData()) as Record<string, string>;
+		const parsed = z
+			.record(z.string(), z.string())
+			.safeParse(Object.fromEntries(await request.formData()));
+		if (!parsed.success) error(400, 'Isian halaman tidak valid.');
+		const raw = parsed.data;
+		const pageId = z.uuid().safeParse(raw.pageId);
+		if (!pageId.success) error(400, 'Versi halaman tidak valid. Muat ulang halaman.');
 		const result = sitePageFormSchema.safeParse(raw);
 
 		if (!result.success) {
@@ -51,7 +58,7 @@ export const actions: Actions = {
 		}
 
 		try {
-			const updated = await saveSitePage(params.slug, result.data);
+			const updated = await saveSitePage(params.slug, result.data, pageId.data);
 
 			return {
 				success: true,

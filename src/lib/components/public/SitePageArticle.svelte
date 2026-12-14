@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import type { Locale } from '#lib/i18n/locales.ts';
 	import type { SitePageView } from '#lib/types/site-page.ts';
@@ -102,12 +103,38 @@
 						{#if block.heading}
 							<p class="mt-2 text-right text-xs text-muted">{block.heading}</p>
 						{/if}
+					{:else if block.type === 'photo'}
+						<figure class="my-8">
+							<a
+								href={resolve('/article-photo/[id]', { id: block.id })}
+								target="_blank"
+								rel="noopener"
+								class="block"
+							>
+								<img
+									class="mx-auto max-h-[34rem] w-full object-contain"
+									src={resolve('/article-photo/[id]', { id: block.id })}
+									alt={block.heading}
+									loading="lazy"
+								/>
+							</a>
+							<figcaption class="mt-3 text-sm leading-relaxed text-body">{block.body}</figcaption>
+						</figure>
 					{:else if block.type === 'source'}
 						<aside class="surface surface--sand my-8 p-5">
 							<p class="meta text-gold-dark">{block.heading || labels.source}</p>
-							<p class="mt-2 text-sm leading-relaxed whitespace-pre-line text-body">
-								{block.body}
-							</p>
+							{#each block.body.split('\n') as line, lineIndex (lineIndex)}
+								{#if /^https:\/\/[^\s]+$/.test(line)}
+									<a
+										class="my-2 block text-sm wrap-anywhere text-gold-dark underline"
+										href={line}
+										target="_blank"
+										rel="external noopener noreferrer">{line}</a
+									>
+								{:else}
+									<p class="mt-2 text-sm leading-relaxed text-body">{line}</p>
+								{/if}
+							{/each}
 						</aside>
 					{/if}
 				{/each}

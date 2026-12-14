@@ -297,6 +297,7 @@ export const sitePageBlock = pgTable(
 			.notNull()
 			.references(() => sitePage.id, { onDelete: 'cascade' }),
 		type: varchar('type', { length: 32 }).notNull().default('section'),
+		imageBase64: text('image_base64'),
 		sortOrder: integer('sort_order').notNull().default(0),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()

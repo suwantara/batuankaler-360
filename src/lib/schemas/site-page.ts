@@ -9,10 +9,10 @@ import type {
 const text = (max: number) =>
 	z.string().trim().max(max, `Maksimal ${max} karakter.`).optional().default('');
 
-const blockTypeSchema = z.enum(['section', 'quote', 'source']);
+const blockTypeSchema = z.enum(['section', 'quote', 'source', 'photo', 'editor']);
 
 export function isSitePageBlockType(value: string): value is SitePageBlockType {
-	return value === 'section' || value === 'quote' || value === 'source';
+	return blockTypeSchema.safeParse(value).success;
 }
 
 export const sitePageBlockFormSchema = z
@@ -25,7 +25,13 @@ export const sitePageBlockFormSchema = z
 		bodyEn: text(20000)
 	})
 	.superRefine((value, context) => {
-		if (value.type === 'section') {
+		if (value.type === 'photo' && !value.id)
+			context.addIssue({
+				code: 'custom',
+				path: ['id'],
+				message: 'Foto harus terhubung dengan berkas yang tersimpan.'
+			});
+		if (value.type === 'section' || value.type === 'photo') {
 			if (value.headingId.trim() === '') {
 				context.addIssue({
 					code: 'custom',
@@ -43,7 +49,10 @@ export const sitePageBlockFormSchema = z
 			}
 		}
 
-		if ((value.type === 'quote' || value.type === 'source') && value.bodyId.trim() === '') {
+		if (
+			(value.type === 'quote' || value.type === 'source' || value.type === 'editor') &&
+			value.bodyId.trim() === ''
+		) {
 			context.addIssue({
 				code: 'custom',
 				path: ['bodyId'],
