@@ -165,6 +165,37 @@ test.describe('public website', () => {
 		await expect(page.getByRole('button', { name: 'Layar penuh' })).toBeVisible();
 	});
 
+	test('hides hotspots once and preserves the choice across scenes', async ({ page }) => {
+		await page.goto('/id/tour');
+		const viewer = page.getByRole('application');
+		const show = page.getByRole('button', { name: 'Tampilkan hotspot' });
+		const hide = page.getByRole('button', { name: 'Sembunyikan hotspot' });
+		const info = page.getByRole('button', { name: 'Informasi gapura' });
+		await expect(hide).toBeVisible({ timeout: 15000 });
+		await expect(show).toBeVisible({ timeout: 6000 });
+		await expect(info).toHaveCount(0);
+		await viewer.scrollIntoViewIfNeeded();
+		const rect = await viewer.boundingBox();
+		if (!rect) throw new Error('Viewer tidak terlihat');
+		await page.mouse.move(rect.x + 65, rect.y + 180);
+		await page.mouse.down();
+		await page.mouse.move(rect.x + 110, rect.y + 180, { steps: 6 });
+		await page.mouse.move(rect.x + 65, rect.y + 180, { steps: 6 });
+		await page.mouse.up();
+		await expect(show).toBeVisible();
+		await viewer.click({ position: { x: 65, y: 180 } });
+		await expect(info).toBeVisible();
+		await hide.click();
+		await page
+			.getByRole('region', { name: 'Daftar scene' })
+			.getByRole('button', { name: 'Madya Mandala 02' })
+			.click();
+		await expect(page).toHaveURL('/id/tour/madya-mandala');
+		await expect(show).toBeVisible();
+		await show.click();
+		await expect(hide).toBeVisible();
+	});
+
 	test('switches scenes from the scene list', async ({ page }) => {
 		await page.goto('/id/tour');
 

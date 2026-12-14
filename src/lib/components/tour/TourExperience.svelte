@@ -92,6 +92,7 @@
 		<div bind:this={viewerStage} class="fullscreen-stage relative min-w-0">
 			<PanoramaViewer
 				animateIntro
+				toggleableHotspots
 				{scenes}
 				sceneId={activeSceneId}
 				{lang}

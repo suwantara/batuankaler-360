@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { gsap } from 'gsap';
 	import { onMount } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { SvelteMap } from 'svelte/reactivity';
@@ -28,6 +29,7 @@
 		pickMode = false,
 		showInitialMarker = true,
 		animateIntro = false,
+		toggleableHotspots = false,
 		compact = false
 	}: {
 		scenes: TourScene[];
@@ -41,6 +43,7 @@
 		pickMode?: boolean;
 		showInitialMarker?: boolean;
 		animateIntro?: boolean;
+		toggleableHotspots?: boolean;
 		compact?: boolean;
 	} = $props();
 
@@ -61,7 +64,10 @@
 	let activeView: View | null = null;
 	let activeMarzipanoScene: MarzipanoScene | null = null;
 	let pickedHotspot: MarzipanoHotspot | null = null;
-	let pickStart: { x: number; y: number } | null = null;
+	let hotspotsVisible = $state(true);
+	let hideTimer = 0;
+	const markers = new SvelteMap<string, HTMLElement[]>();
+	let pickStart: { pointerId: number; x: number; y: number } | null = null;
 	const sceneInstances = new SvelteMap<string, MarzipanoScene>();
 	const views = new SvelteMap<string, View>();
 	let disposed = false;
@@ -145,6 +151,7 @@
 			const { default: marzipano } = await import('marzipano');
 			if (disposed || !container) return;
 
+			clearMarkers();
 			viewer?.destroy();
 			sceneInstances.clear();
 			views.clear();
@@ -168,6 +175,8 @@
 				const hotspotContainer = sceneInstance.hotspotContainer();
 
 				if (!pickMode) {
+					const group: HTMLElement[] = [];
+					markers.set(scene.id, group);
 					for (const hotspot of scene.hotspots) {
 						const element = createHotspotElement({
 							label: hotspot.translations[lang].label,
@@ -189,6 +198,16 @@
 							}
 						});
 
+						if (toggleableHotspots) {
+							// Marzipano controls the outer transform. Animate a separate layer.
+							const layer = document.createElement('div');
+							layer.style.transformOrigin = '0 0';
+							layer.append(...element.childNodes);
+							element.append(layer);
+							group.push(layer);
+							layer.addEventListener('focusin', cancelAutoHide);
+							layer.addEventListener('pointerdown', cancelAutoHide);
+						}
 						hotspotContainer.createHotspot(element, {
 							yaw: hotspot.yaw,
 							pitch: hotspot.pitch
@@ -217,6 +236,12 @@
 			}
 			loading = false;
 			ready = true;
+			if (toggleableHotspots) {
+				hideTimer = window.setTimeout(() => {
+					showHint = false;
+					setHotspotsVisible(false);
+				}, 3000);
+			}
 			onready?.({ captureThumbnail });
 
 			if (pickMode && showInitialMarker) {
@@ -291,23 +316,65 @@
 		pickedHotspot = hotspotContainer.createHotspot(marker, coords);
 	}
 
-	function handlePointerDown(event: PointerEvent): void {
-		if (pickMode) {
-			pickStart = { x: event.clientX, y: event.clientY };
-			return;
-		}
+	function cancelAutoHide(): void {
+		window.clearTimeout(hideTimer);
+	}
 
+	function clearMarkers(): void {
+		cancelAutoHide();
+		for (const group of markers.values()) {
+			if (group.length) gsap.killTweensOf(group);
+		}
+		markers.clear();
+	}
+
+	function setHotspotsVisible(visible: boolean): void {
+		cancelAutoHide();
+		hotspotsVisible = visible;
 		showHint = false;
+		for (const [id, group] of markers) {
+			if (!group.length) continue;
+			for (const layer of group) {
+				layer.inert = !visible;
+				layer.setAttribute('aria-hidden', String(!visible));
+			}
+			const animate = id === activeSceneId && !prefersReducedMotion.current;
+			gsap.to(group, {
+				opacity: visible ? 1 : 0,
+				scale: visible ? 1 : 0.85,
+				duration: animate ? (visible ? 0.3 : 0.2) : 0,
+				stagger: animate && visible ? 0.04 : 0,
+				overwrite: true,
+				ease: 'power2.out'
+			});
+		}
+	}
+
+	function handlePointerDown(event: PointerEvent): void {
+		if (!pickMode) showHint = false;
+		pickStart = null;
+		if (!pickMode && (!toggleableHotspots || !ready)) return;
+		if (!event.isPrimary || event.button !== 0) return;
+		if (event.target instanceof Element && event.target.closest('.hotspot-root')) return;
+		pickStart = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+	}
+
+	function handlePointerMove(event: PointerEvent): void {
+		if (pickStart && Math.hypot(event.clientX - pickStart.x, event.clientY - pickStart.y) > 6) {
+			pickStart = null;
+		}
 	}
 
 	function handlePointerUp(event: PointerEvent): void {
-		if (!pickMode) return;
-
+		handlePointerMove(event);
 		const start = pickStart;
 		pickStart = null;
-
-		if (!start) return;
-		if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
+		if (!start || start.pointerId !== event.pointerId) return;
+		if (!pickMode) {
+			if (event.target instanceof Element && event.target.closest('.hotspot-root')) return;
+			setHotspotsVisible(!hotspotsVisible);
+			return;
+		}
 		if (!activeView || !container) return;
 
 		const rect = container.getBoundingClientRect();
@@ -389,6 +456,7 @@
 	}
 
 	async function retry(): Promise<void> {
+		clearMarkers();
 		viewer?.destroy();
 		viewer = null;
 		activeView = null;
@@ -421,6 +489,7 @@
 			onready?.(null);
 			document.removeEventListener('fullscreenchange', onFullscreenChange);
 			resizeObserver.disconnect();
+			clearMarkers();
 			viewer?.destroy();
 			viewer = null;
 			activeView = null;
@@ -448,6 +517,7 @@
 		aria-label={pickMode ? labels.pickHint : labels.keyboardLabel}
 		onkeydown={handleKeydown}
 		onpointerdown={handlePointerDown}
+		onpointermove={handlePointerMove}
 		onpointerup={handlePointerUp}
 		onpointercancel={() => (pickStart = null)}
 		class="relative w-full outline-none focus-visible:ring-2 focus-visible:ring-gold/70 focus-visible:ring-inset {fullscreen
@@ -501,7 +571,9 @@
 					<Icon name="compass" class="mt-0.5 h-5 w-5 shrink-0 text-gold-dark" />
 					<div>
 						<p class="text-sm font-semibold text-navy">{labels.hintTitle}</p>
-						<p class="mt-1 text-xs leading-relaxed text-body">{labels.hintDrag}</p>
+						<p class="mt-1 text-xs leading-relaxed text-body">
+							{toggleableHotspots ? labels.hotspotHint : labels.hintDrag}
+						</p>
 						<p
 							class="mt-2 border-t border-charcoal/10 pt-2 text-[0.7rem] leading-relaxed text-muted"
 						>
@@ -532,6 +604,13 @@
 		</p>
 
 		<div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+			{#if toggleableHotspots && ready}
+				<ViewerControl
+					name={hotspotsVisible ? 'eye-off' : 'eye'}
+					label={hotspotsVisible ? labels.hideHotspots : labels.showHotspots}
+					onclick={() => setHotspotsVisible(!hotspotsVisible)}
+				/>
+			{/if}
 			<ViewerControl name="minus" label={labels.zoomOut} onclick={() => zoom(0.8)} />
 			<ViewerControl name="plus" label={labels.zoomIn} onclick={() => zoom(1.2)} />
 			<ViewerControl name="reset" label={labels.reset} onclick={resetView} />
