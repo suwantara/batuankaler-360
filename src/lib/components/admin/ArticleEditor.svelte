@@ -461,6 +461,10 @@
 			class="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-heading underline underline-offset-4"
 			><Icon name="arrow-left" class="size-4" />Semua halaman</a
 		>
+		{#if page.slug === 'sejarah'}<a
+				href={resolve('admin/pages/sejarah/versions')}
+				class="btn btn--outline btn--sm ml-4">Riwayat versi</a
+			>{/if}
 		<div class="mt-2 flex flex-wrap items-center gap-3">
 			<h1 class="display-md text-heading">Ubah {label}</h1>
 			<span class="badge {savedStatus === 'draft' ? 'badge--draft' : 'badge--published'}"

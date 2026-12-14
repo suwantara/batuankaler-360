@@ -2,7 +2,7 @@ import { encodeArticlePhoto } from '../storage/index.ts';
 import { readGalleryObject, contentTypeForFile } from '../storage/object.ts';
 import { getGalleryItemForAdmin } from './gallery.ts';
 import { UPLOAD_LIMITS } from '#lib/upload/limits.ts';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
 	sitePage,
@@ -30,7 +30,13 @@ import type {
 } from '#lib/types/site-page.ts';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.ts';
 
-const historyDraft = 'sejarah-draft';
+import {
+	archivePrefix,
+	historyDraft,
+	historyWhere,
+	lockHistory,
+	copyHistory
+} from '../db/history.ts';
 
 async function editablePage(slug: string): Promise<SitePageRow> {
 	if (slug === 'sejarah') {
@@ -248,6 +254,17 @@ export async function saveSitePage(
 	const keptBlockIds = new Set<string>();
 
 	await db.transaction(async (tx) => {
+		if (slug === 'sejarah') {
+			await lockHistory(tx);
+			if (
+				current.slug === 'sejarah' &&
+				(await tx.query.sitePage.findFirst({
+					where: eq(sitePage.slug, historyDraft),
+					columns: { id: true }
+				}))
+			)
+				throw new ConflictError('Draf baru tersedia. Muat ulang halaman.');
+		}
 		const [locked] = await tx
 			.select({ slug: sitePage.slug, updatedAt: sitePage.updatedAt })
 			.from(sitePage)
@@ -260,10 +277,19 @@ export async function saveSitePage(
 		)
 			throw new ConflictError('Versi halaman berubah. Muat ulang sebelum menyimpan.');
 		const publishRevision = current.slug === historyDraft && input.status === 'published';
+		if (
+			slug === 'sejarah' &&
+			(current.blocks.length ||
+				current.translations.some(
+					(t) => t.title || t.description || t.eyebrow || t.verificationNote
+				))
+		) {
+			await copyHistory(tx, current.id, archivePrefix + crypto.randomUUID());
+		}
 		if (publishRevision) {
 			const [previous] = await tx
 				.update(sitePage)
-				.set({ slug: 'sejarah-archive-' + crypto.randomUUID(), status: 'draft' })
+				.set({ slug: archivePrefix + crypto.randomUUID(), status: 'draft' })
 				.where(and(eq(sitePage.slug, slug), eq(sitePage.status, 'published')))
 				.returning({ id: sitePage.id });
 			if (!previous) throw new ConflictError('Versi tayang tidak ditemukan.');
@@ -483,7 +509,7 @@ export async function articlePhoto(id: string, admin: boolean): Promise<string |
 				eq(sitePageBlock.id, id),
 				eq(sitePageBlock.type, 'photo'),
 				admin
-					? inArray(sitePage.slug, ['sejarah', 'panduan', historyDraft])
+					? or(historyWhere, eq(sitePage.slug, 'panduan'))
 					: and(inArray(sitePage.slug, ['sejarah', 'panduan']), eq(sitePage.status, 'published'))
 			)
 		);
@@ -539,5 +565,27 @@ function articleView(page: SitePageRow, locale: Locale): SitePageView | null {
 		updatedAt: page.updatedAt.toISOString(),
 		fallbackUsed,
 		blocks
+	};
+}
+
+export async function historyContent(
+	id: string
+): Promise<SitePageAdmin & { photos: Record<string, string | null> }> {
+	const row = await db.query.sitePage.findFirst({
+		where: and(historyWhere, eq(sitePage.id, id)),
+		with: {
+			translations: true,
+			blocks: {
+				columns: { imageBase64: false },
+				extras: { digest: sql<string | null>`md5("image_base64")`.as('photo_digest') },
+				with: { translations: true },
+				orderBy: [asc(sitePageBlock.sortOrder), asc(sitePageBlock.createdAt)]
+			}
+		}
+	});
+	if (!row) throw new NotFoundError('Versi tidak ditemukan.');
+	return {
+		...toAdminView(row),
+		photos: Object.fromEntries(row.blocks.map((b) => [b.id, b.digest]))
 	};
 }
