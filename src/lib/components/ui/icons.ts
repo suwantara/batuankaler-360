@@ -17,6 +17,7 @@ export type IconName =
 	| 'file'
 	| 'globe'
 	| 'grid'
+	| 'grip'
 	| 'image'
 	| 'info'
 	| 'layers'

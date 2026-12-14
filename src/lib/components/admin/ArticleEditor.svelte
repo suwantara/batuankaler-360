@@ -77,6 +77,21 @@
 	let publish: HTMLDialogElement;
 	let panel = $state<HTMLDivElement>();
 	let fileInput = $state<HTMLInputElement>();
+	let liveAnnouncement = $state('');
+	type DragState = {
+		from: number;
+		startX: number;
+		startY: number;
+		clientY: number;
+		offsetY: number;
+		left: number;
+		width: number;
+		active: boolean;
+		slot: number;
+	};
+	let drag = $state<DragState | null>(null);
+	let suppressClick = false;
+	let resetClickTimer: ReturnType<typeof setTimeout> | undefined;
 	const rich = $derived(current && (current.type === 'section' || current.type === 'paragraph'));
 	const paragraphsId = $derived(rich ? articleBlocks(current.bodyId) : []);
 	const canSplit = $derived(
@@ -111,7 +126,11 @@
 		part.file = undefined;
 		part.upload = undefined;
 	}
-	onDestroy(() => form.blocks.forEach(release));
+	onDestroy(() => {
+		form.blocks.forEach(release);
+		stopDrag();
+		if (resetClickTimer) clearTimeout(resetClickTimer);
+	});
 	function pick(index: number): void {
 		selected = index;
 
@@ -174,12 +193,125 @@
 		query = '';
 		pick(index);
 	}
-	function move(to: number): void {
-		if (to < 0 || to >= form.blocks.length) return;
-		const [part] = form.blocks.splice(selected, 1);
+	function reorder(from: number, to: number): void {
+		if (
+			from === to ||
+			from < 0 ||
+			to < 0 ||
+			from >= form.blocks.length ||
+			to >= form.blocks.length
+		) {
+			return;
+		}
+		const [part] = form.blocks.splice(from, 1);
 		form.blocks.splice(to, 0, part);
-		query = '';
-		pick(to);
+		if (selected === from) {
+			selected = to;
+		} else if (from < selected && to >= selected) {
+			selected -= 1;
+		} else if (from > selected && to <= selected) {
+			selected += 1;
+		}
+		message = '';
+		problem = '';
+		liveAnnouncement = `${title(part)} dipindahkan ke urutan ${to + 1} dari ${form.blocks.length}.`;
+	}
+	function computeSlot(clientY: number): number {
+		if (!list) return 0;
+		const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-block-index]'));
+		for (const row of rows) {
+			const idx = Number(row.dataset.blockIndex);
+			const rect = row.getBoundingClientRect();
+			if (clientY < rect.top + rect.height / 2) return idx;
+		}
+		return form.blocks.length;
+	}
+	function onWindowPointerMove(event: PointerEvent): void {
+		if (!drag) return;
+		if (!drag.active) {
+			if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <= 6) return;
+			drag.active = true;
+			suppressClick = true;
+			window.getSelection()?.removeAllRanges();
+			document.body.style.cursor = 'grabbing';
+		}
+		drag.clientY = event.clientY;
+		drag.slot = computeSlot(event.clientY);
+		if (event.clientY < 96) {
+			window.scrollBy({ top: -16 });
+		} else if (event.clientY > window.innerHeight - 72) {
+			window.scrollBy({ top: 16 });
+		}
+	}
+	function stopDrag(): void {
+		if (typeof window !== 'undefined') {
+			window.removeEventListener('pointermove', onWindowPointerMove);
+			window.removeEventListener('pointerup', onWindowPointerUp);
+			window.removeEventListener('pointercancel', onWindowPointerCancel);
+			document.body.style.cursor = '';
+		}
+		drag = null;
+	}
+	function onWindowPointerUp(): void {
+		const active = drag?.active ? drag : null;
+		stopDrag();
+		if (active) {
+			const to = active.slot > active.from ? active.slot - 1 : active.slot;
+			reorder(active.from, to);
+			if (resetClickTimer) clearTimeout(resetClickTimer);
+			resetClickTimer = setTimeout(() => {
+				suppressClick = false;
+			}, 0);
+		}
+	}
+	function onWindowPointerCancel(): void {
+		stopDrag();
+		suppressClick = false;
+	}
+	function startDrag(event: PointerEvent, index: number, immediate: boolean): void {
+		if (saving || query.trim() || form.blocks.length < 2 || event.button !== 0) return;
+		if (!immediate && event.pointerType !== 'mouse') return;
+		const row = (event.currentTarget as HTMLElement).closest<HTMLElement>('[data-block-index]');
+		if (!row) return;
+		if (immediate) {
+			event.preventDefault();
+			event.stopPropagation();
+			(event.currentTarget as HTMLElement).blur();
+			suppressClick = true;
+			document.body.style.cursor = 'grabbing';
+		}
+		const rect = row.getBoundingClientRect();
+		drag = {
+			from: index,
+			startX: event.clientX,
+			startY: event.clientY,
+			clientY: event.clientY,
+			offsetY: event.clientY - rect.top,
+			left: rect.left,
+			width: rect.width,
+			active: immediate,
+			slot: index
+		};
+		window.addEventListener('pointermove', onWindowPointerMove);
+		window.addEventListener('pointerup', onWindowPointerUp);
+		window.addEventListener('pointercancel', onWindowPointerCancel);
+	}
+	function handleGripKeydown(event: KeyboardEvent, index: number): void {
+		if (saving || query.trim() || form.blocks.length < 2) return;
+		let target = -1;
+		if (event.key === 'ArrowUp') target = index - 1;
+		else if (event.key === 'ArrowDown') target = index + 1;
+		else if (event.key === 'Home') target = 0;
+		else if (event.key === 'End') target = form.blocks.length - 1;
+		if (target < 0 || target >= form.blocks.length || target === index) return;
+		event.preventDefault();
+		const key = form.blocks[index]?.key;
+		reorder(index, target);
+		void tick().then(() => {
+			if (key) {
+				list?.querySelector<HTMLButtonElement>(`[data-grip="${CSS.escape(key)}"]`)?.focus();
+			}
+		});
 	}
 	function remove(): void {
 		release(current);
@@ -330,7 +462,7 @@
 					: 'Draf hanya terlihat oleh pengelola. Untuk menerbitkan artikel, buka Pratinjau.'}
 		</p>
 		<div
-			class="save-bar sticky top-[4.25rem] z-10 mb-5 flex flex-wrap items-center gap-2 border-b border-line/20 bg-paper py-3"
+			class="save-bar surface sticky top-[4.25rem] z-10 my-5 flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6"
 		>
 			<div aria-live="polite" class="min-w-0 flex-1 text-sm text-body max-sm:basis-full">
 				{#if problem}<p class="text-danger" role="alert">
@@ -459,244 +591,299 @@
 							}}
 						/>
 					</label>{/if}
-				<div class="surface divide-y divide-line/15">
+				<div class="surface divide-y divide-line/15 {drag?.active ? 'select-none' : ''}">
+					<span class="sr-only" aria-live="polite">{liveAnnouncement}</span>
 					{#each matches as { part, index } (part.key)}
-						{#if index === selected && current}
-							<div class="editing min-w-0 p-4 sm:p-6" bind:this={panel} tabindex="-1">
-								<div class="flex flex-wrap items-center justify-between gap-3">
-									<h3 class="flex items-center gap-2 font-semibold text-heading">
-										<Icon name={icons[current.type]} class="size-5" />{names[current.type]} · {index +
-											1} dari {form.blocks.length}
-									</h3>
-									<button type="button" class="action" onclick={closeSection}
-										>Tutup <Icon name="chevron-up" class="size-4" /></button
-									>
+						{@const canReorder = !query.trim() && form.blocks.length > 1}
+						{@const showDropBefore =
+							drag?.active &&
+							drag.slot === index &&
+							drag.slot !== drag.from &&
+							drag.slot !== drag.from + 1}
+						{@const showDropAfter =
+							drag?.active &&
+							index === form.blocks.length - 1 &&
+							drag.slot === form.blocks.length &&
+							drag.slot !== drag.from + 1}
+						<div
+							data-block-index={index}
+							class="relative transition-opacity {drag?.active && drag.from === index
+								? 'bg-sand/50 opacity-40'
+								: ''}"
+						>
+							{#if showDropBefore}
+								<div
+									aria-hidden="true"
+									class="pointer-events-none absolute inset-x-0 -top-0.5 z-20 flex items-center"
+								>
+									<span class="-ml-1 size-2.5 rounded-full bg-gold-dark"></span>
+									<span class="h-[3px] flex-1 bg-gold-dark"></span>
 								</div>
-								{#key current.key}
-									<div class="mt-4 grid min-w-0 gap-4">
-										{#if current.type === 'editor'}<p class="text-sm text-muted">
-												Hanya dapat dibaca oleh pengelola.
-											</p>{/if}
-										{#if current.type === 'photo'}
-											<div
-												class="rounded-md border border-dashed border-line/25 bg-sand p-4 text-center"
-											>
-												{#if photo(current)}<img
-														src={photo(current)}
-														alt={current.headingId || 'Pratinjau gambar'}
-														class="mx-auto mb-4 max-h-64 max-w-full rounded object-contain"
-													/>{:else}<Icon
-														name="image"
-														class="mx-auto mb-3 h-10 w-10 text-gold-dark"
-													/>{/if}
-												<input
-													type="file"
-													accept="image/jpeg,image/png,image/webp"
-													bind:this={fileInput}
-													aria-label="Berkas gambar"
-													class="hidden"
-													onchange={(e) => {
-														selectFile(e.currentTarget.files?.[0]);
-														e.currentTarget.value = '';
-													}}
-												/>
-												<div class="flex flex-wrap justify-center gap-2">
-													<button
-														type="button"
-														class="btn btn--primary btn--sm"
-														onclick={() => fileInput?.click()}
-														><Icon name="upload" />{photo(current)
-															? 'Ganti gambar'
-															: 'Unggah gambar'}</button
-													>
-													<button
-														type="button"
-														class="btn btn--outline btn--sm"
-														onclick={() => picker.open()}
-														><Icon name="grid" />Pilih dari galeri</button
-													>
-												</div>
-												<p class="mt-2 text-xs text-muted">JPG, PNG, atau WebP hingga 10 MB</p>
-											</div>
-										{/if}
-										{#if current.type !== 'paragraph'}
-											<VisitField
-												name="headingId"
-												label={current.type === 'photo'
-													? 'Apa yang terlihat pada foto?'
-													: current.type === 'section'
-														? 'Judul bagian'
-														: current.type === 'quote'
-															? 'Nama narasumber (opsional)'
-															: 'Judul'}
-												placeholder={current.type === 'photo'
-													? 'Contoh: Arca lembu di sisi gapura'
-													: ''}
-												bind:value={current.headingId}
-											/>
-										{/if}
-										{#if rich}<RichTextField
-												label="Isi tulisan"
-												disabled={saving}
-												bind:value={current.bodyId}
-											/>{:else}<VisitField
-												name="bodyId"
-												label={current.type === 'photo'
-													? 'Keterangan dan sumber foto'
-													: current.type === 'source'
-														? 'Referensi dan tautan'
-														: current.type === 'quote'
-															? 'Isi kutipan'
-															: 'Isi tulisan'}
-												multiline
-												rows={current.type === 'photo' ? 3 : 8}
-												bind:value={current.bodyId}
-												hint={current.type === 'source'
-													? 'Letakkan setiap tautan HTTPS di baris tersendiri.'
-													: ''}
-											/>{/if}
-										{#if current.type !== 'editor'}
-											<details bind:open={english}>
-												<summary class="cursor-pointer text-sm font-medium text-heading"
-													>Terjemahan Inggris (opsional)</summary
+							{/if}
+							{#if index === selected && current}
+								<div class="editing min-w-0 p-4 sm:p-6" bind:this={panel} tabindex="-1">
+									<div class="flex flex-wrap items-center justify-between gap-3">
+										<h3 class="flex items-center gap-2 font-semibold text-heading">
+											<Icon name={icons[current.type]} class="size-5" />{names[current.type]} · {index +
+												1} dari {form.blocks.length}
+										</h3>
+										<button type="button" class="action" onclick={closeSection}
+											>Tutup <Icon name="chevron-up" class="size-4" /></button
+										>
+									</div>
+									{#key current.key}
+										<div class="mt-4 grid min-w-0 gap-4">
+											{#if current.type === 'editor'}<p class="text-sm text-muted">
+													Hanya dapat dibaca oleh pengelola.
+												</p>{/if}
+											{#if current.type === 'photo'}
+												<div
+													class="rounded-md border border-dashed border-line/25 bg-sand p-4 text-center"
 												>
-												<div class="mt-3 grid gap-3">
-													{#if current.type !== 'paragraph'}<VisitField
-															name="headingEn"
-															label={current.type === 'photo' ? 'Alt text' : 'Title'}
-															bind:value={current.headingEn}
+													{#if photo(current)}<img
+															src={photo(current)}
+															alt={current.headingId || 'Pratinjau gambar'}
+															class="mx-auto mb-4 max-h-64 max-w-full rounded object-contain"
+														/>{:else}<Icon
+															name="image"
+															class="mx-auto mb-3 h-10 w-10 text-gold-dark"
 														/>{/if}
-													{#if rich}<RichTextField
-															label="Article text"
-															disabled={saving}
-															bind:value={current.bodyEn}
-														/>{:else}<VisitField
-															name="bodyEn"
-															label={current.type === 'photo' ? 'Caption and credit' : 'Text'}
-															multiline
-															rows={5}
-															bind:value={current.bodyEn}
-														/>{/if}
+													<input
+														type="file"
+														accept="image/jpeg,image/png,image/webp"
+														bind:this={fileInput}
+														aria-label="Berkas gambar"
+														class="hidden"
+														onchange={(e) => {
+															selectFile(e.currentTarget.files?.[0]);
+															e.currentTarget.value = '';
+														}}
+													/>
+													<div class="flex flex-wrap justify-center gap-2">
+														<button
+															type="button"
+															class="btn btn--primary btn--sm"
+															onclick={() => fileInput?.click()}
+															><Icon name="upload" />{photo(current)
+																? 'Ganti gambar'
+																: 'Unggah gambar'}</button
+														>
+														<button
+															type="button"
+															class="btn btn--outline btn--sm"
+															onclick={() => picker.open()}
+															><Icon name="grid" />Pilih dari galeri</button
+														>
+													</div>
+													<p class="mt-2 text-xs text-muted">JPG, PNG, atau WebP hingga 10 MB</p>
 												</div>
-											</details>{/if}
-									</div>{/key}
-								<div class="mt-5 flex flex-wrap gap-2 border-t border-line/15 pt-4">
-									{#if rich}
+											{/if}
+											{#if current.type !== 'paragraph'}
+												<VisitField
+													name="headingId"
+													label={current.type === 'photo'
+														? 'Apa yang terlihat pada foto?'
+														: current.type === 'section'
+															? 'Judul bagian'
+															: current.type === 'quote'
+																? 'Nama narasumber (opsional)'
+																: 'Judul'}
+													placeholder={current.type === 'photo'
+														? 'Contoh: Arca lembu di sisi gapura'
+														: ''}
+													bind:value={current.headingId}
+												/>
+											{/if}
+											{#if rich}<RichTextField
+													label="Isi tulisan"
+													disabled={saving}
+													bind:value={current.bodyId}
+												/>{:else}<VisitField
+													name="bodyId"
+													label={current.type === 'photo'
+														? 'Keterangan dan sumber foto'
+														: current.type === 'source'
+															? 'Referensi dan tautan'
+															: current.type === 'quote'
+																? 'Isi kutipan'
+																: 'Isi tulisan'}
+													multiline
+													rows={current.type === 'photo' ? 3 : 8}
+													bind:value={current.bodyId}
+													hint={current.type === 'source'
+														? 'Letakkan setiap tautan HTTPS di baris tersendiri.'
+														: ''}
+												/>{/if}
+											{#if current.type !== 'editor'}
+												<details bind:open={english}>
+													<summary class="cursor-pointer text-sm font-medium text-heading"
+														>Terjemahan Inggris (opsional)</summary
+													>
+													<div class="mt-3 grid gap-3">
+														{#if current.type !== 'paragraph'}<VisitField
+																name="headingEn"
+																label={current.type === 'photo' ? 'Alt text' : 'Title'}
+																bind:value={current.headingEn}
+															/>{/if}
+														{#if rich}<RichTextField
+																label="Article text"
+																disabled={saving}
+																bind:value={current.bodyEn}
+															/>{:else}<VisitField
+																name="bodyEn"
+																label={current.type === 'photo' ? 'Caption and credit' : 'Text'}
+																multiline
+																rows={5}
+																bind:value={current.bodyEn}
+															/>{/if}
+													</div>
+												</details>{/if}
+										</div>{/key}
+									<div class="mt-5 flex flex-wrap items-center gap-2 border-t border-line/15 pt-4">
+										{#if rich}
+											<button
+												type="button"
+												class="btn btn--outline btn--sm"
+												onclick={() => {
+													photoOnly = true;
+													position = canSplit ? 1 : 0;
+													if (!canSplit) add('photo');
+												}}><Icon name="image" class="size-4" />Sisipkan gambar</button
+											>
+										{/if}
 										<button
 											type="button"
 											class="btn btn--outline btn--sm"
-											onclick={() => {
-												photoOnly = true;
-												position = canSplit ? 1 : 0;
-												if (!canSplit) add('photo');
-											}}><Icon name="image" class="size-4" />Sisipkan gambar</button
-										>
-									{/if}
-									<button
-										type="button"
-										class="btn btn--outline btn--sm"
-										onclick={() => choose(selected + 1)}
-										><Icon name="plus" class="size-4" />Tambah setelah ini</button
-									>
-								</div>
-								{#if photoOnly && canSplit}
-									<div class="mt-3 rounded-md bg-sand p-4">
-										<label class="field-label"
-											>Letak gambar<select class="field-input mb-3" bind:value={position}>
-												<option value={0}>Di akhir bagian</option>
-												{#each paragraphsId.slice(0, -1) as paragraph, i (i)}
-													<option value={i + 1}
-														>Setelah paragraf {i + 1} · {blockText(paragraph).slice(0, 26)}…</option
-													>
-												{/each}
-											</select></label
+											onclick={() => choose(selected + 1)}
+											><Icon name="plus" class="size-4" />Tambah setelah ini</button
 										>
 										<button
 											type="button"
-											class="btn btn--primary btn--sm"
-											onclick={() => add('photo')}>Lanjutkan</button
-										>
-										<button type="button" class="action ml-3" onclick={() => (photoOnly = false)}
-											>Batal</button
-										>
-									</div>{/if}
-								<details class="mt-3">
-									<summary class="cursor-pointer py-3 text-sm font-medium text-heading"
-										>Pindahkan atau hapus bagian</summary
-									>
-									<div class="flex flex-wrap items-center justify-between gap-3">
-										<label class="flex items-center gap-1 text-sm text-muted"
-											>Pindahkan ke nomor<select
-												class="w-[4.4rem] rounded border border-line/25 bg-paper p-2 text-heading"
-												value={selected}
-												onchange={(e) => move(Number(e.currentTarget.value))}
-												>{#each form.blocks as part, i (part.key)}<option value={i}>{i + 1}</option
-													>{/each}</select
-											></label
-										>
-										<button
-											type="button"
-											class="inline-flex min-h-11 items-center gap-2 text-sm text-danger underline"
+											class="btn btn--danger btn--sm sm:ml-auto"
 											onclick={() => (removing = true)}
 											><Icon name="trash" class="size-4" />Hapus bagian</button
 										>
 									</div>
-									{#if removing}<div
-											role="alert"
-											class="mt-2 rounded bg-sand p-3 text-sm text-body"
-										>
-											Hapus bagian {selected + 1} dari artikel?
-											<button type="button" class="action mx-3" onclick={() => (removing = false)}
-												>Batal</button
+									{#if photoOnly && canSplit}
+										<div class="mt-3 rounded-md bg-sand p-4">
+											<label class="field-label"
+												>Letak gambar<select class="field-input mb-3" bind:value={position}>
+													<option value={0}>Di akhir bagian</option>
+													{#each paragraphsId.slice(0, -1) as paragraph, i (i)}
+														<option value={i + 1}
+															>Setelah paragraf {i + 1} · {blockText(paragraph).slice(
+																0,
+																26
+															)}…</option
+														>
+													{/each}
+												</select></label
 											>
 											<button
 												type="button"
-												class="font-semibold text-danger underline"
-												onclick={remove}>Ya, hapus</button
+												class="btn btn--primary btn--sm"
+												onclick={() => add('photo')}>Lanjutkan</button
+											>
+											<button type="button" class="action ml-3" onclick={() => (photoOnly = false)}
+												>Batal</button
 											>
 										</div>{/if}
-								</details>
-							</div>
-						{:else}
-							<button
-								type="button"
-								data-part={index}
-								aria-label={'Ubah bagian ' +
-									(index + 1) +
-									' · ' +
-									names[part.type] +
-									' · ' +
-									title(part)}
-								class="flex w-full items-center gap-3 p-4 text-left hover:bg-gold/10 sm:gap-4 sm:px-6 sm:py-5"
-								onclick={() => pick(index)}
-							>
-								<span class="hidden w-5 shrink-0 text-sm text-muted tabular-nums sm:block"
-									>{String(index + 1).padStart(2, '0')}</span
-								>
-								{#if part.type === 'photo' && photo(part)}
-									<img
-										src={photo(part)}
-										loading="lazy"
-										class="size-12 shrink-0 rounded-md object-cover sm:h-14 sm:w-20"
-										alt=""
-									/>
-								{:else}<span
-										class="flex size-11 shrink-0 items-center justify-center rounded-md bg-sand text-heading"
-										><Icon name={icons[part.type]} class="size-5" /></span
-									>{/if}
-								<span class="min-w-0 flex-1">
-									<span class="block text-xs text-body">{names[part.type]}</span>
-									<span class="mt-1 line-clamp-2 font-semibold wrap-anywhere text-heading"
-										>{title(part)}</span
+									{#if removing}
+										<div
+											role="alert"
+											class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded bg-sand p-3 text-sm text-body"
+										>
+											<span>Hapus bagian {selected + 1} dari artikel?</span>
+											<span class="flex items-center gap-3">
+												<button type="button" class="action" onclick={() => (removing = false)}
+													>Batal</button
+												>
+												<button
+													type="button"
+													class="inline-flex min-h-11 items-center font-semibold text-danger underline"
+													onclick={remove}>Ya, hapus</button
+												>
+											</span>
+										</div>
+									{/if}
+								</div>
+							{:else}
+								<div class="flex items-stretch">
+									{#if canReorder}
+										<button
+											type="button"
+											data-grip={part.key}
+											title="Geser untuk mengubah urutan"
+											aria-label={'Ubah urutan bagian ' +
+												(index + 1) +
+												' · ' +
+												title(part) +
+												'. Tarik atau tekan panah atas dan bawah.'}
+											class="flex w-11 shrink-0 cursor-grab touch-none items-center justify-center text-muted transition-colors hover:bg-gold/10 hover:text-heading active:cursor-grabbing sm:w-12"
+											onpointerdown={(e) => startDrag(e, index, true)}
+											onkeydown={(e) => handleGripKeydown(e, index)}
+										>
+											<Icon name="grip" class="size-5" />
+										</button>
+									{/if}
+									<button
+										type="button"
+										data-part={index}
+										aria-label={'Ubah bagian ' +
+											(index + 1) +
+											' · ' +
+											names[part.type] +
+											' · ' +
+											title(part)}
+										class="flex min-w-0 flex-1 items-center gap-3 py-4 pr-4 text-left hover:bg-gold/10 sm:gap-4 sm:py-5 sm:pr-6 {canReorder
+											? 'pl-1'
+											: 'pl-4 sm:pl-6'}"
+										onpointerdown={(e) => startDrag(e, index, false)}
+										onclick={() => {
+											if (suppressClick) return;
+											pick(index);
+										}}
 									>
-									{#if part.headingId && part.bodyId}<span
-											class="mt-1 line-clamp-2 text-sm leading-relaxed wrap-anywhere text-body"
-											>{articleText(part.bodyId)}</span
-										>{/if}
-								</span>
-								<span class="action">Ubah<Icon name="chevron-down" class="size-4" /></span>
-							</button>
-						{/if}
+										<span class="hidden w-5 shrink-0 text-sm text-muted tabular-nums sm:block"
+											>{String(index + 1).padStart(2, '0')}</span
+										>
+										{#if part.type === 'photo' && photo(part)}
+											<img
+												src={photo(part)}
+												loading="lazy"
+												class="size-12 shrink-0 rounded-md object-cover sm:h-14 sm:w-20"
+												alt=""
+											/>
+										{:else}<span
+												class="flex size-11 shrink-0 items-center justify-center rounded-md bg-sand text-heading"
+												><Icon name={icons[part.type]} class="size-5" /></span
+											>{/if}
+										<span class="min-w-0 flex-1">
+											<span class="block text-xs text-body">{names[part.type]}</span>
+											<span class="mt-1 line-clamp-2 font-semibold wrap-anywhere text-heading"
+												>{title(part)}</span
+											>
+											{#if part.headingId && part.bodyId}<span
+													class="mt-1 line-clamp-2 text-sm leading-relaxed wrap-anywhere text-body"
+													>{articleText(part.bodyId)}</span
+												>{/if}
+										</span>
+										<span class="action shrink-0"
+											>Ubah<Icon name="chevron-down" class="size-4" /></span
+										>
+									</button>
+								</div>
+							{/if}
+							{#if showDropAfter}
+								<div
+									aria-hidden="true"
+									class="pointer-events-none absolute inset-x-0 -bottom-0.5 z-20 flex items-center"
+								>
+									<span class="-ml-1 size-2.5 rounded-full bg-gold-dark"></span>
+									<span class="h-[3px] flex-1 bg-gold-dark"></span>
+								</div>
+							{/if}
+						</div>
 					{:else}
 						<div class="p-6 text-center text-body">
 							{#if query}Tidak ada bagian yang cocok. <button
@@ -718,6 +905,23 @@
 				</div>
 			</section>
 		</div>
+		{#if drag?.active && form.blocks[drag.from]}
+			{@const dragged = form.blocks[drag.from]}
+			<div
+				aria-hidden="true"
+				class="surface pointer-events-none fixed z-50 flex items-center gap-3 px-4 py-3 shadow-lift ring-2 ring-gold-dark/50 sm:px-6"
+				style="left: {drag.left}px; top: {drag.clientY - drag.offsetY}px; width: {drag.width}px;"
+			>
+				<Icon name="grip" class="size-5 shrink-0 text-gold-dark" />
+				<span class="hidden w-5 shrink-0 text-sm text-muted tabular-nums sm:block"
+					>{String(drag.from + 1).padStart(2, '0')}</span
+				>
+				<span class="min-w-0 flex-1">
+					<span class="block text-xs text-body">{names[dragged.type]}</span>
+					<span class="block truncate font-semibold text-heading">{title(dragged)}</span>
+				</span>
+			</div>
+		{/if}
 		{#if page.slug === 'sejarah'}<a
 				class="mt-5 inline-flex min-h-11 items-center gap-2 text-sm text-heading underline"
 				href={resolve('admin/pages/sejarah/preview')}

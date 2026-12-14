@@ -459,6 +459,9 @@ test.describe('admin dashboard', () => {
 		await page.getByRole('button', { name: 'Tutup', exact: true }).click();
 		await page.getByRole('button', { name: /Ubah bagian .*Gapura uji/ }).click();
 		await expect(page.getByLabel('Keterangan dan sumber foto')).toHaveValue('Dokumentasi uji');
+		await expect(page.getByText('Pindahkan atau hapus bagian')).toHaveCount(0);
+		await expect(page.getByLabel('Pindahkan ke nomor')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Hapus bagian' })).toBeVisible();
 		await page.getByRole('button', { name: 'Pratinjau', exact: true }).click();
 		const dialog = page.getByRole('dialog');
 		await expect(
@@ -467,6 +470,30 @@ test.describe('admin dashboard', () => {
 		await expect(dialog.getByRole('img', { name: 'Gapura uji' })).toBeVisible();
 		await expect(dialog).toHaveText(
 			/Paragraf pertama\.[\s\S]*Dokumentasi uji[\s\S]*Paragraf kedua\./
+		);
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Tutup', exact: true }).click();
+		const sourceGrip = page.getByRole('button', { name: /Ubah urutan bagian .*Gapura uji/ });
+		const targetGrip = page.getByRole('button', { name: /Ubah urutan bagian .*Riwayat uji/ });
+		const sourceBox = await sourceGrip.boundingBox();
+		const targetBox = await targetGrip.boundingBox();
+		if (!sourceBox || !targetBox) throw new Error('Grip handles not visible');
+		await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + 4, { steps: 6 });
+		await page.mouse.up();
+		const gapuraIdx = Number(
+			await page.getByRole('button', { name: /Ubah bagian .*Gapura uji/ }).getAttribute('data-part')
+		);
+		const riwayatIdx = Number(
+			await page
+				.getByRole('button', { name: /Ubah bagian .*Riwayat uji/ })
+				.getAttribute('data-part')
+		);
+		expect(gapuraIdx).toBeLessThan(riwayatIdx);
+		await page.getByRole('button', { name: 'Pratinjau', exact: true }).click();
+		await expect(dialog).toHaveText(
+			/Dokumentasi uji[\s\S]*Paragraf pertama\.[\s\S]*Paragraf kedua\./
 		);
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('button', { name: /Simpan perubahan|Simpan draf/ })).toBeVisible();
