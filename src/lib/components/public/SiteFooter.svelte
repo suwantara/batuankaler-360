@@ -86,7 +86,10 @@
 			class="container-page flex flex-col gap-3 py-6 text-[0.6875rem] tracking-[0.06em] text-ivory/55 sm:flex-row sm:items-center sm:justify-between"
 		>
 			<p>© {year} {content.footer.rights}</p>
-			<p>{content.meta.title}</p>
+			<p class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+				<span>{content.footer.credit}</span>
+				<span class="font-medium text-gold-light">Universitas Hindu Indonesia</span>
+			</p>
 		</div>
 	</div>
 

@@ -97,6 +97,7 @@ const id = {
 		explore: 'Tautan',
 		visit: 'Kunjungan',
 		note: 'Konten sedang melalui proses validasi pengelola.',
+		credit: 'Kredit',
 		rights: 'Pura Batuan Kaler 360.',
 		cta: {
 			eyebrow: 'Virtual tour',
@@ -427,6 +428,7 @@ const en: SiteDictionary = {
 		explore: 'Links',
 		visit: 'Visit',
 		note: 'Content is currently undergoing review by the temple management.',
+		credit: 'Credits',
 		rights: 'Pura Batuan Kaler 360.',
 		cta: {
 			eyebrow: 'Virtual tour',
